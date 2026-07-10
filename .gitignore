@@ -1,0 +1,13 @@
+# Local database file (SQLite driver)
+database/registry.sqlite
+database/registry.sqlite-shm
+database/registry.sqlite-wal
+
+# Local configuration overrides
+config/config.local.php
+
+# Bundled dev-only PHP binary (~88 MB); not needed on a real server
+tools/php
+
+# Editor / OS noise
+.DS_Store

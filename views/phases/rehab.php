@@ -1,0 +1,118 @@
+<?php
+
+/** @var array|null $patient @var array $patients @var string $page */
+
+use Registry\Auth;
+use Registry\Csrf;
+use Registry\Support;
+use Registry\View;
+use Registry\Vocabulary;
+
+$readonly = !Auth::canEdit();
+
+// Index the stored rows by parameter so every vocabulary row renders, filled or not.
+$existing = [];
+foreach ($patient['rehab'] ?? [] as $row) {
+    $existing[$row['parameter']] = $row;
+}
+
+$services = [
+    'Speech'                => 'Speech therapy',
+    'Swallowing'            => 'Speech/swallow team',
+    'Mouth opening'         => 'Dental/rehab',
+    'Diet consistency'      => 'Dietitian',
+    'Weight / BMI'          => 'Dietitian',
+    'Feeding tube duration' => 'Rehab/ward',
+];
+
+$statuses = ['Baseline', 'Due', 'In progress', 'Completed', 'Not applicable'];
+?>
+<div class="page-title">
+  <div>
+    <h2>Rehabilitation</h2>
+    <p>Speech, swallowing, nutrition and functional recovery — the metrics most often under-captured in cancer registries.</p>
+  </div>
+</div>
+
+<?php if (!$patient): ?>
+  <div class="card"><div class="empty-state"><strong>No patients in the registry yet</strong>Add a patient first.</div></div>
+<?php else: ?>
+
+<?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
+
+<?php
+$recorded = count($existing);
+$complete = count(array_filter($existing, static fn (array $r): bool => !empty($r['months_12'])));
+?>
+<div class="grid three">
+  <div class="card pad">
+    <h3>Assessments recorded</h3>
+    <p>Of <?= count(Vocabulary::REHAB_PARAMETERS) ?> tracked parameters.</p>
+    <div style="height:12px"></div>
+    <span class="badge <?= $recorded > 0 ? 'blue' : '' ?>"><?= $recorded ?> recorded</span>
+  </div>
+  <div class="card pad">
+    <h3>12-month outcomes</h3>
+    <p>Parameters with a 12-month value captured.</p>
+    <div style="height:12px"></div>
+    <span class="badge <?= $complete > 0 ? 'green' : 'orange' ?>"><?= $complete ?> complete</span>
+  </div>
+  <div class="card pad">
+    <h3>Outstanding</h3>
+    <p>Parameters still awaiting a 12-month result.</p>
+    <div style="height:12px"></div>
+    <span class="badge <?= $recorded - $complete > 0 ? 'yellow' : 'green' ?>"><?= max(0, $recorded - $complete) ?> due</span>
+  </div>
+</div>
+
+<div style="height:16px"></div>
+
+<form method="post" action="<?= Support::e(Support::url('rehab', ['action' => 'save'])) ?>">
+  <?= Csrf::field() ?>
+  <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
+
+  <div class="card">
+    <div class="card-header">
+      <div><h3>Functional Outcome Tracker</h3><p>Baseline, 6-month and 12-month monitoring. Leave a row blank to remove it.</p></div>
+    </div>
+    <div class="card-body table-wrap">
+      <table>
+        <thead>
+          <tr><th>Parameter</th><th>Baseline</th><th>6 months</th><th>12 months</th><th>Responsible service</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <?php foreach (Vocabulary::REHAB_PARAMETERS as $parameter):
+              $row  = $existing[$parameter] ?? [];
+              $base = 'rehab[' . $parameter . ']';
+          ?>
+            <tr>
+              <td><strong><?= Support::e($parameter) ?></strong></td>
+              <td><input class="input" name="<?= Support::e($base) ?>[baseline]" value="<?= Support::e($row['baseline'] ?? '') ?>" <?= $readonly ? 'disabled' : '' ?>></td>
+              <td><input class="input" name="<?= Support::e($base) ?>[months_6]" value="<?= Support::e($row['months_6'] ?? '') ?>" <?= $readonly ? 'disabled' : '' ?>></td>
+              <td><input class="input" name="<?= Support::e($base) ?>[months_12]" value="<?= Support::e($row['months_12'] ?? '') ?>" <?= $readonly ? 'disabled' : '' ?>></td>
+              <td><input class="input" name="<?= Support::e($base) ?>[service]" value="<?= Support::e($row['service'] ?? $services[$parameter]) ?>" <?= $readonly ? 'disabled' : '' ?>></td>
+              <td>
+                <select class="input" name="<?= Support::e($base) ?>[status]" <?= $readonly ? 'disabled' : '' ?>>
+                  <option value="">—</option>
+                  <?php foreach ($statuses as $status): ?>
+                    <option value="<?= Support::e($status) ?>" <?= ($row['status'] ?? '') === $status ? 'selected' : '' ?>>
+                      <?= Support::e($status) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <?php if (!$readonly): ?>
+      <div class="card-body" style="padding-top:0">
+        <div class="form-actions"><button type="submit" class="button primary">Save rehabilitation assessments</button></div>
+      </div>
+    <?php endif; ?>
+  </div>
+</form>
+
+<?php endif; ?>

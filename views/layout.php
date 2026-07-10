@@ -1,0 +1,56 @@
+<?php
+
+/**
+ * @var string $content   Rendered page body.
+ * @var string $page      Active page key, for nav highlighting.
+ * @var string $title     Browser title.
+ */
+
+use Registry\Auth;
+use Registry\Support;
+use Registry\View;
+
+$title = $title ?? 'Dashboard';
+?>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><?= Support::e($title) ?> — SASMEC @ IIUM Oral Cancer Registry</title>
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <div class="app">
+    <?php View::partial('partials/sidebar', ['page' => $page]); ?>
+
+    <main class="main">
+      <?php View::partial('partials/topbar', ['page' => $page, 'filters' => $filters ?? []]); ?>
+
+      <?php $flashes = Registry\Flash::take(); ?>
+      <?php if ($flashes !== []): ?>
+        <div class="flash-stack">
+          <?php foreach ($flashes as $flash): ?>
+            <div class="flash <?= Support::e($flash['type']) ?>">
+              <?= Support::e($flash['message']) ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+
+      <section class="section">
+        <?= $content ?>
+      </section>
+
+      <div class="footer-note">
+        SASMEC @ IIUM Oral Cancer Registry ·
+        Signed in as <?= Support::e(Auth::user()['full_name'] ?? 'Guest') ?>
+        (<?= Support::e(Auth::role()) ?>) ·
+        Data shown is live from the registry database.
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
