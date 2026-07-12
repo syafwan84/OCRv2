@@ -18,6 +18,19 @@ final class PatientRepository
         'outcomes',
     ];
 
+    /**
+     * Registry list sort options. The key is the ?sort= value; the value is a
+     * label and a whitelisted ORDER BY clause (never built from user input).
+     * "last_seen" is the alias computed in search().
+     */
+    public const SORTS = [
+        'mrn'       => ['MRN (newest first)', 'p.mrn DESC'],
+        'last_seen' => ['Last seen (recent first)', 'last_seen DESC, p.mrn DESC'],
+        'status'    => ['Care status (A–Z)', 'p.care_status ASC, p.mrn DESC'],
+    ];
+
+    public const DEFAULT_SORT = 'mrn';
+
     public static function find(int $id): ?array
     {
         return Database::one('SELECT * FROM patients WHERE id = ?', [$id]);
@@ -91,14 +104,33 @@ final class PatientRepository
             $params['status'] = $filters['status'];
         }
 
+        // "Last seen" is the most recent point of clinical contact: the latest
+        // completed follow-up, else the recorded outcomes follow-up date, else the
+        // surgery, first specialist appointment or diagnosis date. It deliberately
+        // avoids updated_at, which reflects data entry rather than a real encounter.
+        // Every added join is at most one row per patient, so COUNT stays correct.
         $from = 'FROM patients p
+                 LEFT JOIN detection dt ON dt.patient_id = p.id
                  LEFT JOIN diagnosis d ON d.patient_id = p.id
                  LEFT JOIN staging   s ON s.patient_id = p.id
-                 LEFT JOIN surgery  sg ON sg.patient_id = p.id';
+                 LEFT JOIN surgery  sg ON sg.patient_id = p.id
+                 LEFT JOIN outcomes  o ON o.patient_id = p.id
+                 LEFT JOIN (
+                     SELECT patient_id, MAX(completed_date) AS last_completed
+                     FROM followups
+                     WHERE completed_date IS NOT NULL
+                     GROUP BY patient_id
+                 ) fu ON fu.patient_id = p.id';
+
+        $lastSeenExpr = 'COALESCE(fu.last_completed, o.last_followup_date, '
+                      . 'sg.surgery_date, dt.first_appointment_date, d.diagnosis_date)';
 
         $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
         $total = (int) Database::value("SELECT COUNT(*) {$from} {$whereSql}", $params);
+
+        $sortKey  = isset(self::SORTS[$filters['sort'] ?? '']) ? $filters['sort'] : self::DEFAULT_SORT;
+        $orderBy  = self::SORTS[$sortKey][1];
 
         $perPage = max(1, min(200, $perPage));
         $page    = max(1, $page);
@@ -106,9 +138,10 @@ final class PatientRepository
 
         $rows = Database::all(
             "SELECT p.*, d.lesion_site, d.diagnosis_date, s.clinical_stage,
-                    s.ct_category, s.cn_category, s.cm_category
+                    s.ct_category, s.cn_category, s.cm_category,
+                    {$lastSeenExpr} AS last_seen
              {$from} {$whereSql}
-             ORDER BY p.mrn DESC
+             ORDER BY {$orderBy}
              LIMIT {$perPage} OFFSET {$offset}",
             $params
         );

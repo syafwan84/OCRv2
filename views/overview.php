@@ -149,42 +149,6 @@ $intervalCard = static function (array $interval, string $note) {
 
 <div style="height:16px"></div>
 
-<div class="card">
-  <div class="card-header">
-    <div>
-      <h3>Care Continuum Map</h3>
-      <p>End-to-end patient journey from first lesion detection to long-term survivorship.</p>
-    </div>
-    <span class="badge teal">10 registry phases</span>
-  </div>
-  <div class="card-body">
-    <div class="continuum">
-      <?php
-      $steps = [
-          ['detection', 'Detection & Referral', 'Lesion first detected, referral source, referral date, first specialist appointment.'],
-          ['diagnosis', 'Diagnostic Pathway', 'Clinical assessment, lesion site, biopsy date, histopathology, diagnosis confirmation.'],
-          ['staging', 'Staging & MDT', 'Clinical TNM, imaging, clinical stage, MDT discussion and recommendation.'],
-          ['treatment', 'Treatment Planning', 'Curative or palliative intent; surgery, RT, chemotherapy or combination.'],
-          ['surgery', 'Surgery', 'Procedure, surgeon, reconstruction, ICU stay, hospital stay and complications.'],
-          ['adjuvant', 'Adjuvant Therapy', 'Radiotherapy start, completion and dose; chemotherapy regimen and cycles.'],
-          ['rehab', 'Rehabilitation', 'Speech, swallowing, nutrition, feeding tube duration, mouth opening and diet.'],
-          ['survivorship', 'Survivorship', '2-week to 60-month follow-up schedule, surveillance examination and imaging.'],
-          ['recurrence', 'Recurrence', 'Local, regional and distant recurrence date, site and subsequent treatment.'],
-          ['outcomes', 'Outcomes', 'Disease-free survival, overall survival, PROMs and return-to-function metrics.'],
-      ];
-      foreach ($steps as $index => [$slug, $heading, $description]): ?>
-        <a class="step" href="<?= Support::e(Support::url($slug)) ?>" style="text-decoration:none; color:inherit">
-          <div class="step-number"><?= $index + 1 ?></div>
-          <h4><?= Support::e($heading) ?></h4>
-          <p><?= Support::e($description) ?></p>
-        </a>
-      <?php endforeach; ?>
-    </div>
-  </div>
-</div>
-
-<div style="height:16px"></div>
-
 <div class="grid two">
   <div class="card">
     <div class="card-header">

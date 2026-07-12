@@ -83,10 +83,11 @@ $filters = array_filter([
     'year'  => trim((string) ($_GET['year'] ?? '')),
     'site'  => trim((string) ($_GET['site'] ?? '')),
     'stage' => trim((string) ($_GET['stage'] ?? '')),
+    'sort'  => trim((string) ($_GET['sort'] ?? '')),
 ], 'strlen');
 
-// Metrics only understand year/site/stage; the free-text query is list-only.
-$metricFilters = array_diff_key($filters, ['q' => null]);
+// Metrics only understand year/site/stage; the query and sort are list-only.
+$metricFilters = array_diff_key($filters, ['q' => null, 'sort' => null]);
 
 // --------------------------------------------------------------- POST actions
 

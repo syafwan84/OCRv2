@@ -3,9 +3,16 @@
 /** @var array $rows @var int $total @var int $pageNumber @var int $perPage @var array $filters */
 
 use Registry\Auth;
+use Registry\PatientRepository;
 use Registry\Support;
 
-$lastPage = max(1, (int) ceil($total / $perPage));
+$lastPage    = max(1, (int) ceil($total / $perPage));
+$currentSort = isset(PatientRepository::SORTS[$filters['sort'] ?? ''])
+    ? $filters['sort']
+    : PatientRepository::DEFAULT_SORT;
+
+// Filters to carry through the sort form (everything except sort itself).
+$carry = array_diff_key($filters, ['sort' => null]);
 ?>
 <div class="page-title">
   <div>
@@ -30,7 +37,24 @@ $lastPage = max(1, (int) ceil($total / $perPage));
         <?php endif; ?>
       </p>
     </div>
-    <span class="badge blue"><?= (int) $total ?> total records</span>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+      <form method="get" action="index.php" style="display:flex; align-items:center; gap:8px">
+        <input type="hidden" name="page" value="patients">
+        <?php foreach ($carry as $key => $value): ?>
+          <input type="hidden" name="<?= Support::e($key) ?>" value="<?= Support::e($value) ?>">
+        <?php endforeach; ?>
+        <label for="sort" style="font-size:12px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em">Sort</label>
+        <select id="sort" name="sort" class="select" onchange="this.form.submit()">
+          <?php foreach (PatientRepository::SORTS as $key => [$label, $_clause]): ?>
+            <option value="<?= Support::e($key) ?>" <?= $currentSort === $key ? 'selected' : '' ?>>
+              <?= Support::e($label) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <noscript><button type="submit" class="button small">Apply</button></noscript>
+      </form>
+      <span class="badge blue"><?= (int) $total ?> total records</span>
+    </div>
   </div>
 
   <?php if ($rows === []): ?>
@@ -45,7 +69,7 @@ $lastPage = max(1, (int) ceil($total / $perPage));
           <tr>
             <th>MRN</th><th>Name</th><th>Age/Sex</th><th>IC/Passport</th>
             <th>Ethnicity</th><th>Risk factors</th><th>Primary site</th>
-            <th>Stage</th><th>Status</th><th></th>
+            <th>Stage</th><th>Status</th><th>Last seen</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -73,6 +97,7 @@ $lastPage = max(1, (int) ceil($total / $perPage));
                 ?>
               </td>
               <td><span class="badge <?= Support::e(Support::statusColour($row['care_status'])) ?>"><?= Support::e($row['care_status']) ?></span></td>
+              <td><?= Support::date($row['last_seen'] ?? null) ?></td>
               <td>
                 <div class="row-actions">
                   <?php if (Auth::canEdit()): ?>
