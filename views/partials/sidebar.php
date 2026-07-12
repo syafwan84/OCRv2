@@ -6,30 +6,35 @@ use Registry\Auth;
 use Registry\Csrf;
 use Registry\Support;
 
+// Only the ten care-continuum phases are numbered (01–10); the Executive,
+// Patient Registry and Administration entries are navigation, not steps, so
+// they carry a neutral dot marker instead of a number.
 $groups = [
     'Executive' => [
-        'overview' => ['01', 'Overview Dashboard'],
-        'quality'  => ['02', 'MSQH Quality Board'],
+        'overview' => ['', 'Overview Dashboard'],
+        'quality'  => ['', 'MSQH Quality Board'],
     ],
-    'Clinical Registry' => [
-        'patients'     => ['03', 'Patient Registry'],
-        'detection'    => ['04', 'Detection & Referral'],
-        'diagnosis'    => ['05', 'Diagnostic Pathway'],
-        'staging'      => ['06', 'Staging & MDT'],
-        'treatment'    => ['07', 'Treatment Planning'],
-        'surgery'      => ['08', 'Surgery'],
-        'adjuvant'     => ['09', 'Adjuvant Therapy'],
-        'rehab'        => ['10', 'Rehabilitation'],
-        'survivorship' => ['11', 'Survivorship'],
-        'recurrence'   => ['12', 'Recurrence'],
-        'outcomes'     => ['13', 'Outcomes & Research'],
+    'Patient Registry' => [
+        'patients' => ['', 'Patient Registry'],
+    ],
+    'Patient Care' => [
+        'detection'    => ['01', 'Detection & Referral'],
+        'diagnosis'    => ['02', 'Diagnostic Pathway'],
+        'staging'      => ['03', 'Staging & MDT'],
+        'treatment'    => ['04', 'Treatment Planning'],
+        'surgery'      => ['05', 'Surgery'],
+        'adjuvant'     => ['06', 'Adjuvant Therapy'],
+        'rehab'        => ['07', 'Rehabilitation'],
+        'survivorship' => ['08', 'Survivorship'],
+        'recurrence'   => ['09', 'Recurrence'],
+        'outcomes'     => ['10', 'Outcomes & Research'],
     ],
 ];
 
 if (Auth::isAdmin()) {
     $groups['Administration'] = [
-        'users' => ['14', 'User Accounts'],
-        'audit' => ['15', 'Audit Trail'],
+        'users' => ['', 'User Accounts'],
+        'audit' => ['', 'Audit Trail'],
     ];
 }
 
@@ -51,7 +56,11 @@ $user = Auth::user();
         <a class="nav-button <?= $page === $key ? 'active' : '' ?>"
            href="<?= Support::e(Support::url($key)) ?>"
            <?= $page === $key ? 'aria-current="page"' : '' ?>>
-          <span class="nav-icon"><?= Support::e($number) ?></span>
+          <?php if ($number !== ''): ?>
+            <span class="nav-icon"><?= Support::e($number) ?></span>
+          <?php else: ?>
+            <span class="nav-icon dot" aria-hidden="true"></span>
+          <?php endif; ?>
           <?= Support::e($label) ?>
         </a>
       <?php endforeach; ?>

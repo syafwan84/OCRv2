@@ -137,6 +137,29 @@
       background: rgba(255,255,255,0.86);
     }
 
+    /* Non-numbered nav items (Executive, Patient Registry, Administration):
+       a small hollow dot keeps the labels aligned with the numbered phases. */
+    .nav-icon.dot {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.35);
+    }
+
+    .nav-icon.dot::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.7);
+    }
+
+    .nav-button.active .nav-icon.dot {
+      border-color: rgba(255,255,255,0.6);
+    }
+
+    .nav-button.active .nav-icon.dot::before {
+      background: white;
+    }
+
     .sidebar-foot {
       margin-top: 24px;
       padding: 14px;
