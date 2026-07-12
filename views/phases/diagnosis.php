@@ -22,7 +22,7 @@ $ro       = $readonly ? ['disabled' => true] : [];
 </div>
 
 <?php if (!$patient): ?>
-  <div class="card"><div class="empty-state"><strong>No patients in the registry yet</strong>Add a patient first.</div></div>
+  <?php View::partial('partials/no_patient'); ?>
 <?php else: ?>
 
 <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>

@@ -76,7 +76,7 @@ $carry = array_diff_key($filters, ['sort' => null]);
           <?php foreach ($rows as $row): ?>
             <tr>
               <td>
-                <a class="linkish" href="<?= Support::e(Support::url('patients', ['action' => 'show', 'id' => $row['id']])) ?>">
+                <a class="linkish" href="<?= Support::e(Support::url('summary', ['patient_id' => $row['id']])) ?>">
                   <?= Support::e($row['mrn']) ?>
                 </a>
               </td>

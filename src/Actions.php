@@ -84,7 +84,7 @@ final class Actions
             Flash::success("Patient {$mrn} updated.");
         }
 
-        self::back('patients', ['action' => 'show', 'id' => $id]);
+        self::back('summary', ['patient_id' => $id]);
     }
 
     public static function deletePatient(): never

@@ -1,29 +1,15 @@
 <?php
 
-/** @var array|null $patient @var array $patients @var string $page @var array $metricFilters */
+/** @var array|null $patient @var array $patients @var string $page */
 
 use Registry\Auth;
 use Registry\Csrf;
-use Registry\Database;
 use Registry\Form;
-use Registry\Metrics;
 use Registry\Support;
 use Registry\View;
 use Registry\Vocabulary;
 
 $readonly = !Auth::canEdit();
-$f        = $metricFilters;
-
-$total     = Metrics::totalPatients($f);
-$breakdown = Metrics::recurrenceBreakdown($f);
-$anyRecurrence = Metrics::recurrenceRate($f);
-
-$all = Database::all(
-    'SELECT r.*, p.mrn, p.id AS patient_id
-     FROM recurrences r JOIN patients p ON p.id = r.patient_id
-     ORDER BY r.date_diagnosed DESC
-     LIMIT 25'
-);
 ?>
 <div class="page-title">
   <div>
@@ -32,29 +18,13 @@ $all = Database::all(
   </div>
 </div>
 
-<div class="grid four">
-  <div class="metric">
-    <div class="metric-label">No recurrence</div>
-    <div class="metric-value"><?= $anyRecurrence === null ? '—' : (int) (100 - $anyRecurrence) . '%' ?></div>
-    <div class="metric-note">Disease-free during the current follow-up period.</div>
-  </div>
-  <?php foreach (Vocabulary::RECURRENCE_TYPES as $type):
-      $count = $breakdown[$type];
-      $pct   = Support::percent($count, max(1, $total));
-  ?>
-    <div class="metric">
-      <div class="metric-label"><?= Support::e($type) ?> recurrence</div>
-      <div class="metric-value"><?= (int) $pct ?>%</div>
-      <div class="metric-note"><?= (int) $count ?> patient(s) of <?= (int) $total ?>.</div>
-    </div>
-  <?php endforeach; ?>
-</div>
+<?php if (!$patient): ?>
+  <?php View::partial('partials/no_patient'); ?>
+<?php else: ?>
 
-<div style="height:16px"></div>
+<?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
 
-<?php if ($patient && !$readonly): ?>
-  <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
-
+<?php if (!$readonly): ?>
   <div class="card pad">
     <h3>Record a Recurrence — <?= Support::e($patient['mrn']) ?></h3>
     <p>Each recurrence event is stored separately, so a patient may have more than one.</p>
@@ -81,16 +51,21 @@ $all = Database::all(
 <?php endif; ?>
 
 <div class="card">
-  <div class="card-header"><div><h3>Recurrence Register</h3><p>All recorded recurrence events, most recent first.</p></div></div>
+  <div class="card-header">
+    <div><h3>Recurrence History — <?= Support::e($patient['mrn']) ?></h3><p>All recurrence events recorded for this patient.</p></div>
+    <span class="badge <?= $patient['recurrences'] === [] ? 'green' : 'red' ?>">
+      <?= count($patient['recurrences']) ?> event<?= count($patient['recurrences']) === 1 ? '' : 's' ?>
+    </span>
+  </div>
 
-  <?php if ($all === []): ?>
-    <div class="empty-state"><strong>No recurrences recorded</strong>The registry shows no local, regional or distant recurrence.</div>
+  <?php if ($patient['recurrences'] === []): ?>
+    <div class="empty-state"><strong>No recurrence recorded</strong>This patient is disease-free in the registry.</div>
   <?php else: ?>
     <div class="card-body table-wrap">
       <table>
-        <thead><tr><th>MRN</th><th>Type</th><th>Date diagnosed</th><th>Site</th><th>Diagnostic method</th><th>Treatment</th><th>Status</th><?= $readonly ? '' : '<th></th>' ?></tr></thead>
+        <thead><tr><th>Type</th><th>Date diagnosed</th><th>Site</th><th>Diagnostic method</th><th>Treatment</th><th>Status</th><?= $readonly ? '' : '<th></th>' ?></tr></thead>
         <tbody>
-          <?php foreach ($all as $row):
+          <?php foreach ($patient['recurrences'] as $row):
               $badge = match ($row['recurrence_type']) {
                   'Local'    => 'badge red',
                   'Regional' => 'badge orange',
@@ -98,7 +73,6 @@ $all = Database::all(
               };
           ?>
             <tr>
-              <td><a class="linkish" href="<?= Support::e(Support::url('patients', ['action' => 'show', 'id' => $row['patient_id']])) ?>"><?= Support::e($row['mrn']) ?></a></td>
               <td><span class="<?= Support::e($badge) ?>"><?= Support::e($row['recurrence_type']) ?></span></td>
               <td><?= Support::date($row['date_diagnosed']) ?></td>
               <td><?= Support::show($row['site']) ?></td>
@@ -109,10 +83,10 @@ $all = Database::all(
                 <td>
                   <form method="post" action="<?= Support::e(Support::url('recurrence', ['action' => 'delete'])) ?>">
                     <?= Csrf::field() ?>
-                    <input type="hidden" name="patient_id" value="<?= (int) $row['patient_id'] ?>">
+                    <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
                     <input type="hidden" name="recurrence_id" value="<?= (int) $row['id'] ?>">
                     <button type="submit" class="button small danger"
-                            data-confirm="Remove this recurrence record for <?= Support::e($row['mrn']) ?>?">Remove</button>
+                            data-confirm="Remove this recurrence record for <?= Support::e($patient['mrn']) ?>?">Remove</button>
                   </form>
                 </td>
               <?php endif; ?>
@@ -123,3 +97,5 @@ $all = Database::all(
     </div>
   <?php endif; ?>
 </div>
+
+<?php endif; ?>

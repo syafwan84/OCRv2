@@ -4,6 +4,7 @@
 
 use Registry\Auth;
 use Registry\Metrics;
+use Registry\PatientRepository;
 use Registry\Support;
 
 $f = $metricFilters;
@@ -15,12 +16,24 @@ $intervals = Metrics::allIntervals($f);
 $marginPositivity = Metrics::marginPositivity($f);
 $recurrenceRate   = Metrics::recurrenceRate($f);
 $survival         = Metrics::survival(12, $f);
+$survival3        = Metrics::survival(36, $f);
 $completeness     = Metrics::completeness($f);
 
 $stages = Metrics::stageDistribution($f);
 $sites  = Metrics::siteDistribution($f);
 $lanes  = Metrics::worklist($f);
 $alerts = Metrics::alerts();
+
+// Registry-wide outcomes (relocated here from the per-patient Outcomes page).
+$rtf          = Metrics::returnToFunction($f);
+$rtfComposite = Metrics::returnToFunctionComposite($f);
+$diseaseFree  = $recurrenceRate === null ? null : 100 - $recurrenceRate;
+
+// Operational worklists (relocated here from the individual Patient Care pages).
+$treatmentDue = PatientRepository::treatmentWorklist(8);
+$surveillance = PatientRepository::followupsDue(30);
+$adjuvantQ    = PatientRepository::adjuvantQueue(8);
+$mdtTarget    = \Registry\Vocabulary::QUALITY_TARGETS['mdt_to_treatment'][1];
 
 // Build the donut's conic-gradient from the real stage split.
 $stageColours = [
@@ -220,7 +233,7 @@ $intervalCard = static function (array $interval, string $note) {
           <?php endif; ?>
           <?php foreach (array_slice($laneRows, 0, 5) as $row): ?>
             <a class="patient-mini" style="display:block; text-decoration:none; color:inherit"
-               href="<?= Support::e(Support::url('patients', ['action' => 'show', 'id' => $row['id']])) ?>">
+               href="<?= Support::e(Support::url('summary', ['patient_id' => $row['id']])) ?>">
               <strong><?= Support::e($row['mrn']) ?></strong>
               <span>
                 <?= Support::show($row['lesion_site'], 'Site not recorded') ?><?php
@@ -256,5 +269,152 @@ $intervalCard = static function (array $interval, string $note) {
         </a>
       <?php endforeach; ?>
     </div>
+  </div>
+</div>
+
+<div style="height:16px"></div>
+
+<h3 style="margin:0 0 12px; letter-spacing:-0.02em">Action worklists</h3>
+
+<div class="grid two">
+  <div class="card">
+    <div class="card-header">
+      <div><h3>Treatment Planning Due</h3><p>Discussed at MDT, treatment not yet started.</p></div>
+      <span class="badge green">Target &lt;<?= (int) $mdtTarget ?>d</span>
+    </div>
+    <?php if ($treatmentDue === []): ?>
+      <div class="empty-state">Every patient discussed at MDT has a treatment start recorded.</div>
+    <?php else: ?>
+      <div class="card-body table-wrap">
+        <table style="min-width:0">
+          <thead><tr><th>MRN</th><th>MDT date</th><th>Days since MDT</th><th>Status</th></tr></thead>
+          <tbody>
+            <?php foreach ($treatmentDue as $row):
+                $waiting = Support::daysBetween($row['mdt_date'], date('Y-m-d'));
+                [$badge, $text] = match (true) {
+                    $waiting === null                 => ['badge', 'Unknown'],
+                    $waiting > $mdtTarget             => ['badge red', 'Escalate'],
+                    empty($row['planned_start_date']) => ['badge orange', 'Date needed'],
+                    default                           => ['badge green', 'On track'],
+                };
+            ?>
+              <tr>
+                <td><a class="linkish" href="<?= Support::e(Support::url('summary', ['patient_id' => $row['id']])) ?>"><?= Support::e($row['mrn']) ?></a></td>
+                <td><?= Support::date($row['mdt_date']) ?></td>
+                <td><?= $waiting === null ? '—' : (int) $waiting ?></td>
+                <td><span class="<?= Support::e($badge) ?>"><?= Support::e($text) ?></span></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div><h3>Surveillance Due</h3><p>Incomplete follow-ups due within 30 days.</p></div>
+      <span class="badge blue"><?= count($surveillance) ?> due</span>
+    </div>
+    <?php if ($surveillance === []): ?>
+      <div class="empty-state">No outstanding follow-up appointments in the next 30 days.</div>
+    <?php else: ?>
+      <div class="card-body table-wrap">
+        <table style="min-width:0">
+          <thead><tr><th>MRN</th><th>Timepoint</th><th>Due date</th><th>Status</th></tr></thead>
+          <tbody>
+            <?php foreach (array_slice($surveillance, 0, 8) as $row): ?>
+              <tr>
+                <td><a class="linkish" href="<?= Support::e(Support::url('survivorship', ['patient_id' => $row['patient_id']])) ?>"><?= Support::e($row['mrn']) ?></a></td>
+                <td><?= Support::e($row['timepoint']) ?></td>
+                <td><?= Support::date($row['due_date']) ?></td>
+                <td><span class="badge <?= $row['due_date'] < date('Y-m-d') ? 'orange' : 'blue' ?>"><?= Support::e($row['status']) ?></span></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php endif; ?>
+  </div>
+</div>
+
+<div style="height:16px"></div>
+
+<div class="card">
+  <div class="card-header">
+    <div><h3>Adjuvant Therapy Queue</h3><p>Patients referred for oncology handover.</p></div>
+  </div>
+  <?php if ($adjuvantQ === []): ?>
+    <div class="empty-state">Nothing has been referred for adjuvant therapy yet.</div>
+  <?php else: ?>
+    <div class="card-body table-wrap">
+      <table>
+        <thead><tr><th>MRN</th><th>Indication</th><th>RT start</th><th>Chemo regimen</th><th>Status</th></tr></thead>
+        <tbody>
+          <?php foreach ($adjuvantQ as $row):
+              $badge = match ($row['rt_status']) {
+                  'Completed' => 'badge green',
+                  'Ongoing'   => 'badge blue',
+                  'Delayed'   => 'badge red',
+                  'Planned'   => 'badge orange',
+                  default     => 'badge',
+              };
+          ?>
+            <tr>
+              <td><a class="linkish" href="<?= Support::e(Support::url('summary', ['patient_id' => $row['id']])) ?>"><?= Support::e($row['mrn']) ?></a></td>
+              <td><?= Support::show($row['indication']) ?></td>
+              <td><?= Support::date($row['rt_start'], 'Pending') ?></td>
+              <td><?= Support::show($row['chemo_regimen'], 'Not planned') ?></td>
+              <td><span class="<?= Support::e($badge) ?>"><?= Support::show($row['rt_status'], 'Not set') ?></span></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</div>
+
+<div style="height:16px"></div>
+
+<div class="page-title" style="margin-bottom:12px">
+  <div><h3 style="margin:0; letter-spacing:-0.02em">Registry outcomes</h3></div>
+  <a class="button ghost" href="<?= Support::e(Support::url('export', $f)) ?>">Export Research Dataset (CSV)</a>
+</div>
+
+<div class="grid four">
+  <div class="metric">
+    <div class="metric-label">Disease-free</div>
+    <div class="metric-value <?= $diseaseFree === null ? 'muted' : '' ?>"><?= $diseaseFree === null ? 'No data' : (int) $diseaseFree . '%' ?></div>
+    <div class="metric-note">Patients with no recorded recurrence event.</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">1-year survival</div>
+    <div class="metric-value <?= $survival['percent'] === null ? 'muted' : '' ?>"><?= $survival['percent'] === null ? 'No data' : (int) $survival['percent'] . '%' ?></div>
+    <div class="metric-note"><?= $survival['eligible'] ?> patient(s) past the milestone.</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">3-year survival</div>
+    <div class="metric-value <?= $survival3['percent'] === null ? 'muted' : '' ?>"><?= $survival3['percent'] === null ? 'No data' : (int) $survival3['percent'] . '%' ?></div>
+    <div class="metric-note"><?= $survival3['eligible'] ?> patient(s) past the milestone.</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">Return to function</div>
+    <div class="metric-value <?= $rtfComposite === null ? 'muted' : '' ?>"><?= $rtfComposite === null ? 'No data' : (int) $rtfComposite . '%' ?></div>
+    <div class="metric-note">Composite across employment, nutrition, smoking cessation and reintegration.</div>
+  </div>
+</div>
+
+<div style="height:16px"></div>
+
+<div class="card">
+  <div class="card-header"><div><h3>Return to Normal Function</h3><p>Survivorship goals beyond disease control.</p></div></div>
+  <div class="card-body chart-bars">
+    <?php foreach ($rtf as $domain => $percent): ?>
+      <div class="bar-row">
+        <span><?= Support::e($domain) ?></span>
+        <div class="bar-track"><div class="bar-fill" style="width: <?= Support::barWidth($percent) ?>%"></div></div>
+        <strong><?= $percent === null ? '—' : (int) $percent . '%' ?></strong>
+      </div>
+    <?php endforeach; ?>
   </div>
 </div>

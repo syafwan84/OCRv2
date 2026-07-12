@@ -4,7 +4,6 @@
 
 use Registry\Auth;
 use Registry\Csrf;
-use Registry\Database;
 use Registry\Form;
 use Registry\Support;
 use Registry\View;
@@ -13,15 +12,6 @@ use Registry\Vocabulary;
 $s        = $patient['surgery'] ?? [];
 $readonly = !Auth::canEdit();
 $ro       = $readonly ? ['disabled' => true] : [];
-
-$operated = Database::all(
-    'SELECT p.id, p.mrn, s.procedure_name, s.reconstruction, s.icu_days,
-            s.hospital_days, s.complications, s.discharge_status, s.surgery_date
-     FROM surgery s JOIN patients p ON p.id = s.patient_id
-     WHERE s.surgery_date IS NOT NULL
-     ORDER BY s.surgery_date DESC
-     LIMIT 15'
-);
 ?>
 <div class="page-title">
   <div>
@@ -31,7 +21,7 @@ $operated = Database::all(
 </div>
 
 <?php if (!$patient): ?>
-  <div class="card"><div class="empty-state"><strong>No patients in the registry yet</strong>Add a patient first.</div></div>
+  <?php View::partial('partials/no_patient'); ?>
 <?php else: ?>
 
 <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
@@ -68,38 +58,5 @@ $operated = Database::all(
     </div>
   </div>
 </form>
-
-<div style="height:16px"></div>
-
-<div class="card">
-  <div class="card-header"><div><h3>Recent Operations</h3><p>ICU stay, hospital stay and complications across the registry.</p></div></div>
-
-  <?php if ($operated === []): ?>
-    <div class="empty-state"><strong>No operations recorded</strong>Surgical records will appear here once entered.</div>
-  <?php else: ?>
-    <div class="card-body table-wrap">
-      <table>
-        <thead><tr><th>MRN</th><th>Date</th><th>Procedure</th><th>Reconstruction</th><th>ICU</th><th>Hospital</th><th>Complications</th><th>Discharge</th></tr></thead>
-        <tbody>
-          <?php foreach ($operated as $row): ?>
-            <tr>
-              <td><a class="linkish" href="<?= Support::e(Support::url('patients', ['action' => 'show', 'id' => $row['id']])) ?>"><?= Support::e($row['mrn']) ?></a></td>
-              <td><?= Support::date($row['surgery_date']) ?></td>
-              <td><?= Support::show($row['procedure_name']) ?></td>
-              <td><?= Support::show($row['reconstruction']) ?></td>
-              <td><?= Support::show($row['icu_days'], '—') ?> d</td>
-              <td><?= Support::show($row['hospital_days'], '—') ?> d</td>
-              <td>
-                <?php $complication = $row['complications'] ?: 'None'; ?>
-                <span class="badge <?= $complication === 'None' ? 'green' : 'orange' ?>"><?= Support::e($complication) ?></span>
-              </td>
-              <td><?= Support::show($row['discharge_status']) ?></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  <?php endif; ?>
-</div>
 
 <?php endif; ?>

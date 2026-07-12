@@ -273,4 +273,146 @@ final class PatientRepository
     {
         return Database::all('SELECT id, mrn, name FROM patients ORDER BY mrn DESC');
     }
+
+    /**
+     * Every dated event for one patient, assembled from all phase records into a
+     * single chronological list. Each event carries its date plus the intervals
+     * that make the timeline readable: days since the first event, days since the
+     * previous event, and how it relates to today.
+     *
+     * Expects the array returned by findFull().
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function timeline(array $p): array
+    {
+        $today  = date('Y-m-d');
+        $events = [];
+
+        $add = static function (?string $date, string $label, string $detail, string $icon) use (&$events): void {
+            $date = Support::dateOrNull($date);
+            if ($date !== null) {
+                $events[] = ['date' => $date, 'label' => $label, 'detail' => trim($detail), 'icon' => $icon];
+            }
+        };
+
+        $d   = $p['detection'] ?? [];
+        $dg  = $p['diagnosis'] ?? [];
+        $s   = $p['staging'] ?? [];
+        $tp  = $p['treatment_plan'] ?? [];
+        $sg  = $p['surgery'] ?? [];
+        $adj = $p['adjuvant'] ?? [];
+        $o   = $p['outcomes'] ?? [];
+
+        $add($d['date_detected'] ?? null, 'Lesion first detected', $d['detected_by'] ?? '', 'L');
+        $add($d['referral_date'] ?? null, 'Referral generated', $d['referral_source'] ?? '', 'R');
+        $add($d['referral_received_date'] ?? null, 'Referral received', 'Diagnostic pathway opened', 'R');
+        $add($d['first_appointment_date'] ?? null, 'First specialist consultation', '', 'C');
+
+        $add($dg['biopsy_date'] ?? null, 'Biopsy performed', '', 'B');
+        $add($dg['histopath_date'] ?? null, 'Histopathology result', $dg['histology_type'] ?? '', 'H');
+        $add($dg['diagnosis_date'] ?? null, 'Diagnosis confirmed', $dg['grade'] ?? '', 'D');
+
+        $add($s['mdt_date'] ?? null, 'MDT discussion', !empty($s['clinical_stage']) ? 'Stage ' . $s['clinical_stage'] : '', 'M');
+
+        // Treatment: the recorded actual start, or the planned start if it has not happened yet.
+        if (!empty($tp['actual_start_date'])) {
+            $add($tp['actual_start_date'], 'Treatment started', $tp['modalities'] ?? '', 'T');
+        } elseif (!empty($tp['planned_start_date'])) {
+            $add($tp['planned_start_date'], 'Treatment planned', $tp['modalities'] ?? '', 'T');
+        }
+
+        $add($sg['surgery_date'] ?? null, 'Surgery', $sg['procedure_name'] ?? '', 'S');
+
+        $add($adj['rt_start'] ?? null, 'Radiotherapy started', $adj['rt_dose'] ?? '', 'A');
+        $add($adj['rt_end'] ?? null, 'Radiotherapy completed', '', 'A');
+
+        foreach ($p['followups'] ?? [] as $f) {
+            if (!empty($f['completed_date'])) {
+                $add($f['completed_date'], 'Follow-up completed', $f['timepoint'] ?? '', 'F');
+            } elseif (!empty($f['due_date'])) {
+                $add($f['due_date'], 'Follow-up due', $f['timepoint'] ?? '', 'F');
+            }
+        }
+
+        foreach ($p['recurrences'] ?? [] as $r) {
+            $add($r['date_diagnosed'] ?? null, ($r['recurrence_type'] ?? '') . ' recurrence detected', $r['site'] ?? '', '!');
+        }
+
+        $add($o['date_of_death'] ?? null, 'Deceased', $o['cause_of_death'] ?? '', '×');
+
+        if ($events === []) {
+            return [];
+        }
+
+        // Sort ascending by date; equal dates keep insertion order (stable-ish
+        // via a secondary index) so a same-day sequence reads in pathway order.
+        usort($events, static function (array $a, array $b): int {
+            return $a['date'] <=> $b['date'];
+        });
+
+        $first = $events[0]['date'];
+        $prev  = null;
+
+        foreach ($events as &$e) {
+            $e['day']    = Support::daysBetween($first, $e['date']);
+            $e['gap']    = $prev === null ? null : Support::daysBetween($prev, $e['date']);
+            $e['future'] = $e['date'] > $today;
+
+            if ($e['date'] === $today) {
+                $e['relative'] = 'Today';
+            } elseif ($e['date'] < $today) {
+                $ago = (int) Support::daysBetween($e['date'], $today);
+                $e['relative'] = $ago . ' day' . ($ago === 1 ? '' : 's') . ' ago';
+            } else {
+                $ahead = (int) Support::daysBetween($today, $e['date']);
+                $e['relative'] = 'in ' . $ahead . ' day' . ($ahead === 1 ? '' : 's');
+            }
+
+            $prev = $e['date'];
+        }
+        unset($e);
+
+        return $events;
+    }
+
+    /**
+     * Patients discussed at MDT whose treatment has not yet started — the
+     * treatment-planning worklist shown on the Overview Dashboard.
+     */
+    public static function treatmentWorklist(int $limit = 20): array
+    {
+        $limit = max(1, min(100, $limit));
+
+        return Database::all(
+            "SELECT p.id, p.mrn, dg.diagnosis_date, st.mdt_date, st.mdt_recommendation,
+                    tp.planned_start_date
+             FROM patients p
+             JOIN staging st ON st.patient_id = p.id
+             LEFT JOIN diagnosis dg ON dg.patient_id = p.id
+             LEFT JOIN treatment_plan tp ON tp.patient_id = p.id
+             LEFT JOIN surgery sg ON sg.patient_id = p.id
+             WHERE st.mdt_date IS NOT NULL
+               AND tp.actual_start_date IS NULL
+               AND sg.surgery_date IS NULL
+             ORDER BY st.mdt_date
+             LIMIT {$limit}"
+        );
+    }
+
+    /**
+     * Patients referred for adjuvant therapy — the oncology handover queue shown
+     * on the Overview Dashboard.
+     */
+    public static function adjuvantQueue(int $limit = 20): array
+    {
+        $limit = max(1, min(100, $limit));
+
+        return Database::all(
+            "SELECT p.id, p.mrn, a.indication, a.rt_start, a.rt_status, a.chemo_regimen
+             FROM adjuvant a JOIN patients p ON p.id = a.patient_id
+             ORDER BY CASE WHEN a.rt_start IS NULL THEN 0 ELSE 1 END, a.rt_start DESC
+             LIMIT {$limit}"
+        );
+    }
 }

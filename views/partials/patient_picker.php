@@ -26,8 +26,8 @@ use Registry\Support;
     </div>
     <noscript><button type="submit" class="button">Load patient</button></noscript>
     <?php if ($patient): ?>
-      <a class="button ghost" href="<?= Support::e(Support::url('patients', ['action' => 'show', 'id' => $patient['id']])) ?>">
-        Open full record
+      <a class="button ghost" href="<?= Support::e(Support::url('summary', ['patient_id' => $patient['id']])) ?>">
+        Open summary
       </a>
     <?php endif; ?>
   </div>

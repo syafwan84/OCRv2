@@ -1,11 +1,10 @@
 <?php
 
-/** @var array|null $patient @var array $patients @var string $page @var array $metricFilters */
+/** @var array|null $patient @var array $patients @var string $page */
 
 use Registry\Auth;
 use Registry\Csrf;
 use Registry\Form;
-use Registry\Metrics;
 use Registry\Support;
 use Registry\View;
 use Registry\Vocabulary;
@@ -13,80 +12,16 @@ use Registry\Vocabulary;
 $o        = $patient['outcomes'] ?? [];
 $readonly = !Auth::canEdit();
 $ro       = $readonly ? ['disabled' => true] : [];
-$f        = $metricFilters;
-
-$survival1      = Metrics::survival(12, $f);
-$survival3      = Metrics::survival(36, $f);
-$recurrenceRate = Metrics::recurrenceRate($f);
-$rtf            = Metrics::returnToFunction($f);
-$rtfComposite   = Metrics::returnToFunctionComposite($f);
-
-$diseaseFree = $recurrenceRate === null ? null : 100 - $recurrenceRate;
 ?>
 <div class="page-title">
   <div>
     <h2>Outcomes &amp; Research</h2>
-    <p>Oncological outcomes, patient-reported outcomes, return to function and dataset readiness for prediction modelling.</p>
-  </div>
-  <a class="button primary" href="<?= Support::e(Support::url('export', $f)) ?>">Export Research Dataset (CSV)</a>
-</div>
-
-<div class="grid four">
-  <div class="metric">
-    <div class="metric-label">Disease-free</div>
-    <div class="metric-value <?= $diseaseFree === null ? 'muted' : '' ?>"><?= $diseaseFree === null ? 'No data' : (int) $diseaseFree . '%' ?></div>
-    <div class="metric-note">Patients with no recorded recurrence event.</div>
-  </div>
-  <div class="metric">
-    <div class="metric-label">1-year overall survival</div>
-    <div class="metric-value <?= $survival1['percent'] === null ? 'muted' : '' ?>"><?= $survival1['percent'] === null ? 'No data' : (int) $survival1['percent'] . '%' ?></div>
-    <div class="metric-note"><?= $survival1['eligible'] ?> patient(s) reached the milestone.</div>
-  </div>
-  <div class="metric">
-    <div class="metric-label">3-year overall survival</div>
-    <div class="metric-value <?= $survival3['percent'] === null ? 'muted' : '' ?>"><?= $survival3['percent'] === null ? 'No data' : (int) $survival3['percent'] . '%' ?></div>
-    <div class="metric-note"><?= $survival3['eligible'] ?> patient(s) reached the milestone.</div>
-  </div>
-  <div class="metric">
-    <div class="metric-label">Return to function</div>
-    <div class="metric-value <?= $rtfComposite === null ? 'muted' : '' ?>"><?= $rtfComposite === null ? 'No data' : (int) $rtfComposite . '%' ?></div>
-    <div class="metric-note">Composite of employment, nutrition, smoking cessation and social reintegration.</div>
+    <p>Oncological outcome status, return to function and patient-reported outcomes for the selected patient. Registry-wide outcomes are on the Overview Dashboard.</p>
   </div>
 </div>
-
-<div style="height:16px"></div>
-
-<div class="grid two">
-  <div class="card">
-    <div class="card-header"><div><h3>Return to Normal Function</h3><p>Survivorship goals beyond disease control.</p></div></div>
-    <div class="card-body chart-bars">
-      <?php foreach ($rtf as $domain => $percent): ?>
-        <div class="bar-row">
-          <span><?= Support::e($domain) ?></span>
-          <div class="bar-track"><div class="bar-fill" style="width: <?= Support::barWidth($percent) ?>%"></div></div>
-          <strong><?= $percent === null ? '—' : (int) $percent . '%' ?></strong>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
-
-  <div class="card pad">
-    <h3>AI Prediction Modelling Readiness</h3>
-    <p>The schema separates clean predictors from outcomes so the dataset can be exported directly for model development.</p>
-    <div style="height:14px"></div>
-    <div class="grid auto">
-      <div class="status-tile"><strong>Predictors</strong><span>Age, sex, risk factors, tumour site, size, DOI, grade, PNI, LVI, margins, ENE, TNM and treatment.</span></div>
-      <div class="status-tile"><strong>Outcomes</strong><span>Recurrence, disease-free survival, overall survival and patient-reported outcomes.</span></div>
-      <div class="status-tile"><strong>Data quality</strong><span>Completeness score and timestamped care-pathway intervals per patient.</span></div>
-      <div class="status-tile"><strong>Export</strong><span>CSV with derived interval columns, ready for Excel, REDCap, Power BI or R.</span></div>
-    </div>
-  </div>
-</div>
-
-<div style="height:16px"></div>
 
 <?php if (!$patient): ?>
-  <div class="card"><div class="empty-state"><strong>No patients in the registry yet</strong>Add a patient first.</div></div>
+  <?php View::partial('partials/no_patient'); ?>
 <?php else: ?>
 
 <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>

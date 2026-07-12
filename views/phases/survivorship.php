@@ -4,16 +4,24 @@
 
 use Registry\Auth;
 use Registry\Csrf;
-use Registry\Metrics;
-use Registry\PatientRepository;
 use Registry\Support;
 use Registry\View;
 use Registry\Vocabulary;
 
-$readonly  = !Auth::canEdit();
-$adherence = Metrics::followupAdherence();
-$dueList   = PatientRepository::followupsDue(30);
+$readonly = !Auth::canEdit();
+?>
+<div class="page-title">
+  <div>
+    <h2>Survivorship Programme</h2>
+    <p>Long-term surveillance schedule, imaging and recurrence detection for the selected patient.</p>
+  </div>
+</div>
 
+<?php if (!$patient): ?>
+  <?php View::partial('partials/no_patient'); ?>
+<?php else: ?>
+
+<?php
 $followups = [];
 foreach ($patient['followups'] ?? [] as $row) {
     $followups[$row['timepoint']] = $row;
@@ -31,52 +39,6 @@ $badgeFor = static fn (array $row): string => match (true) {
     default                          => 'badge blue',
 };
 ?>
-<div class="page-title">
-  <div>
-    <h2>Survivorship Programme</h2>
-    <p>Long-term surveillance, imaging, recurrence detection and survivorship clinic coordination.</p>
-  </div>
-  <span class="badge <?= $adherence !== null && $adherence >= 90 ? 'green' : 'orange' ?>">
-    <?= $adherence === null ? 'No due appointments' : (int) $adherence . '% adherence' ?>
-  </span>
-</div>
-
-<div class="card">
-  <div class="card-header">
-    <div><h3>Surveillance Due List</h3><p>Every incomplete follow-up due within the next 30 days, across the registry.</p></div>
-    <span class="badge blue"><?= count($dueList) ?> due</span>
-  </div>
-
-  <?php if ($dueList === []): ?>
-    <div class="empty-state"><strong>Nothing due</strong>No outstanding follow-up appointments in the next 30 days.</div>
-  <?php else: ?>
-    <div class="card-body table-wrap">
-      <table>
-        <thead><tr><th>MRN</th><th>Patient</th><th>Timepoint</th><th>Due date</th><th>Clinical exam</th><th>Imaging</th><th>Recurrence concern</th><th>Status</th></tr></thead>
-        <tbody>
-          <?php foreach (array_slice($dueList, 0, 20) as $row): ?>
-            <tr>
-              <td><a class="linkish" href="<?= Support::e(Support::url('survivorship', ['patient_id' => $row['patient_id']])) ?>"><?= Support::e($row['mrn']) ?></a></td>
-              <td><?= Support::e($row['name']) ?></td>
-              <td><?= Support::e($row['timepoint']) ?></td>
-              <td><?= Support::date($row['due_date']) ?></td>
-              <td><?= Support::show($row['clinical_exam'], 'Due') ?></td>
-              <td><?= Support::show($row['imaging'], 'Not indicated') ?></td>
-              <td><?= Support::show($row['recurrence_concern'], 'None reported') ?></td>
-              <td><span class="<?= Support::e($badgeFor($row)) ?>"><?= Support::e($row['status']) ?></span></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  <?php endif; ?>
-</div>
-
-<div style="height:16px"></div>
-
-<?php if (!$patient): ?>
-  <div class="card"><div class="empty-state"><strong>No patients in the registry yet</strong>Add a patient first.</div></div>
-<?php else: ?>
 
 <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
 

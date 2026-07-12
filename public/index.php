@@ -126,19 +126,27 @@ if ($page === 'export') {
 }
 
 /**
- * Phase pages operate on one patient at a time. Resolve which, falling back to
- * the most recent record so the page is never empty on first visit.
+ * The Patient Care pages all operate on one selected patient. The selection is
+ * made in the Patient Registry and remembered in the session, so moving between
+ * phases keeps the same person without re-passing the id on every link.
  */
-$resolvePatient = static function () use ($filters): ?array {
-    $id = Support::intOrNull($_GET['patient_id'] ?? null);
+$selectedId = Support::intOrNull($_GET['patient_id'] ?? null);
+if ($selectedId !== null && PatientRepository::find($selectedId) !== null) {
+    $_SESSION['active_patient_id'] = $selectedId;
+}
+$activePatientId = $_SESSION['active_patient_id'] ?? null;
 
-    if ($id !== null) {
-        return PatientRepository::findFull($id);
+/**
+ * Resolve the active patient for a Patient Care page. Returns null when none has
+ * been selected yet — the page then prompts the user to pick one from the
+ * registry rather than silently defaulting to an arbitrary record.
+ */
+$resolvePatient = static function () use ($activePatientId): ?array {
+    if ($activePatientId === null) {
+        return null;
     }
 
-    $first = Database::value('SELECT id FROM patients ORDER BY mrn DESC LIMIT 1');
-
-    return $first === null ? null : PatientRepository::findFull((int) $first);
+    return PatientRepository::findFull((int) $activePatientId);
 };
 
 $shared = ['filters' => $filters, 'page' => $page];
@@ -181,18 +189,9 @@ switch ($page) {
         }
 
         if ($action === 'show') {
-            $patient = PatientRepository::findFull((int) ($_GET['id'] ?? 0));
-            if ($patient === null) {
-                Flash::error('Patient not found.');
-                header('Location: ' . Support::url('patients'));
-                exit;
-            }
-
-            View::render('patients/show', $shared + [
-                'title'   => 'Patient ' . $patient['mrn'],
-                'patient' => $patient,
-            ]);
-            break;
+            // The patient summary now lives in Patient Care; keep old links working.
+            header('Location: ' . Support::url('summary', ['patient_id' => (int) ($_GET['id'] ?? 0)]));
+            exit;
         }
 
         $pageNumber = max(1, (int) ($_GET['p'] ?? 1));
@@ -207,6 +206,7 @@ switch ($page) {
         ]);
         break;
 
+    case 'summary':
     case 'detection':
     case 'diagnosis':
     case 'staging':
@@ -217,8 +217,9 @@ switch ($page) {
     case 'survivorship':
     case 'recurrence':
     case 'outcomes':
+        $titles = ['summary' => 'Patient Summary'];
         View::render("phases/{$page}", $shared + [
-            'title'         => ucfirst($page),
+            'title'         => $titles[$page] ?? ucfirst($page),
             'patient'       => $resolvePatient(),
             'patients'      => PatientRepository::pickerList(),
             'metricFilters' => $metricFilters,

@@ -4,11 +4,22 @@
 
 use Registry\Auth;
 use Registry\Csrf;
+use Registry\Database;
 use Registry\Support;
 
-// Only the ten care-continuum phases are numbered (01–10); the Executive,
-// Patient Registry and Administration entries are navigation, not steps, so
-// they carry a neutral dot marker instead of a number.
+// The Patient Care pages act on the patient selected in the registry, remembered
+// in the session. Load their MRN so the nav can show who is in context and carry
+// the id through every Patient Care link.
+$activeId = $_SESSION['active_patient_id'] ?? null;
+$active   = $activeId !== null
+    ? Database::one('SELECT id, mrn, name FROM patients WHERE id = ?', [$activeId])
+    : null;
+
+// Care-page links carry the active patient id; other links never do.
+$careParams = $active ? ['patient_id' => (int) $active['id']] : [];
+
+// Only the ten care-continuum phases are numbered (01–10); Summary and the
+// Executive / Patient Registry / Administration entries carry a neutral dot.
 $groups = [
     'Executive' => [
         'overview' => ['', 'Overview Dashboard'],
@@ -18,6 +29,7 @@ $groups = [
         'patients' => ['', 'Patient Registry'],
     ],
     'Patient Care' => [
+        'summary'      => ['', 'Summary'],
         'detection'    => ['01', 'Detection & Referral'],
         'diagnosis'    => ['02', 'Diagnostic Pathway'],
         'staging'      => ['03', 'Staging & MDT'],
@@ -52,9 +64,27 @@ $user = Auth::user();
   <nav class="nav-area">
     <?php foreach ($groups as $groupTitle => $items): ?>
       <div class="nav-title"><?= Support::e($groupTitle) ?></div>
-      <?php foreach ($items as $key => [$number, $label]): ?>
+
+      <?php if ($groupTitle === 'Patient Care'): ?>
+        <div class="nav-context">
+          <?php if ($active): ?>
+            <span class="nav-context-label">Selected patient</span>
+            <strong><?= Support::e($active['mrn']) ?></strong>
+            <span><?= Support::e($active['name']) ?></span>
+          <?php else: ?>
+            <span class="nav-context-label">No patient selected</span>
+            <span>Pick one from the Patient Registry.</span>
+          <?php endif; ?>
+        </div>
+      <?php endif; ?>
+
+      <?php
+      // Patient Care links carry the selected patient; all other links do not.
+      $params = $groupTitle === 'Patient Care' ? $careParams : [];
+      foreach ($items as $key => [$number, $label]):
+      ?>
         <a class="nav-button <?= $page === $key ? 'active' : '' ?>"
-           href="<?= Support::e(Support::url($key)) ?>"
+           href="<?= Support::e(Support::url($key, $params)) ?>"
            <?= $page === $key ? 'aria-current="page"' : '' ?>>
           <?php if ($number !== ''): ?>
             <span class="nav-icon"><?= Support::e($number) ?></span>

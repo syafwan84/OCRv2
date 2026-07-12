@@ -4,7 +4,6 @@
 
 use Registry\Auth;
 use Registry\Csrf;
-use Registry\Database;
 use Registry\Form;
 use Registry\Support;
 use Registry\View;
@@ -13,14 +12,6 @@ use Registry\Vocabulary;
 $a        = $patient['adjuvant'] ?? [];
 $readonly = !Auth::canEdit();
 $ro       = $readonly ? ['disabled' => true] : [];
-
-$queue = Database::all(
-    'SELECT p.id, p.mrn, a.indication, a.rt_start, a.rt_end, a.rt_dose,
-            a.rt_status, a.chemo_regimen, a.cycles_planned, a.cycles_completed
-     FROM adjuvant a JOIN patients p ON p.id = a.patient_id
-     ORDER BY CASE WHEN a.rt_start IS NULL THEN 0 ELSE 1 END, a.rt_start DESC
-     LIMIT 15'
-);
 ?>
 <div class="page-title">
   <div>
@@ -30,7 +21,7 @@ $queue = Database::all(
 </div>
 
 <?php if (!$patient): ?>
-  <div class="card"><div class="empty-state"><strong>No patients in the registry yet</strong>Add a patient first.</div></div>
+  <?php View::partial('partials/no_patient'); ?>
 <?php else: ?>
 
 <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
@@ -76,47 +67,5 @@ $queue = Database::all(
     </div>
   </div>
 </form>
-
-<div style="height:16px"></div>
-
-<div class="card">
-  <div class="card-header"><div><h3>Adjuvant Therapy Queue</h3><p>Patients requiring oncology handover based on final pathology and the MDT decision.</p></div></div>
-
-  <?php if ($queue === []): ?>
-    <div class="empty-state"><strong>No adjuvant records</strong>Nothing has been referred for adjuvant therapy yet.</div>
-  <?php else: ?>
-    <div class="card-body table-wrap">
-      <table>
-        <thead><tr><th>MRN</th><th>Indication</th><th>RT start</th><th>RT completion</th><th>Dose</th><th>Chemo regimen</th><th>Cycles</th><th>Status</th></tr></thead>
-        <tbody>
-          <?php foreach ($queue as $row):
-              $badge = match ($row['rt_status']) {
-                  'Completed' => 'badge green',
-                  'Ongoing'   => 'badge blue',
-                  'Delayed'   => 'badge red',
-                  'Planned'   => 'badge orange',
-                  default     => 'badge',
-              };
-          ?>
-            <tr>
-              <td><a class="linkish" href="<?= Support::e(Support::url('patients', ['action' => 'show', 'id' => $row['id']])) ?>"><?= Support::e($row['mrn']) ?></a></td>
-              <td><?= Support::show($row['indication']) ?></td>
-              <td><?= Support::date($row['rt_start'], 'Pending') ?></td>
-              <td><?= Support::date($row['rt_end'], 'Pending') ?></td>
-              <td><?= Support::show($row['rt_dose'], 'Pending') ?></td>
-              <td><?= Support::show($row['chemo_regimen'], 'Not planned') ?></td>
-              <td>
-                <?= $row['cycles_planned'] === null
-                      ? '—'
-                      : Support::e(($row['cycles_completed'] ?? 0) . ' / ' . $row['cycles_planned']) ?>
-              </td>
-              <td><span class="<?= Support::e($badge) ?>"><?= Support::show($row['rt_status'], 'Not set') ?></span></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  <?php endif; ?>
-</div>
 
 <?php endif; ?>
