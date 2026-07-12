@@ -169,6 +169,13 @@ switch ($page) {
         ]);
         break;
 
+    case 'research':
+        View::render('research', $shared + [
+            'title'         => 'Research & Forecasting',
+            'metricFilters' => $metricFilters,
+        ]);
+        break;
+
     case 'patients':
         if ($action === 'new' || $action === 'edit') {
             Auth::requireEdit();

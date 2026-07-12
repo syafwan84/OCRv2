@@ -1220,3 +1220,31 @@
     }
     .tl-target.ok   { background: var(--success-soft); color: #166534; border-color: #bbf7d0; }
     .tl-target.over { background: var(--danger-soft);  color: #991b1b; border-color: #fecaca; }
+
+    /* ---- Kaplan–Meier survival chart ---- */
+    .km-chart { width: 100%; height: auto; display: block; }
+    .km-grid { stroke: var(--line); stroke-width: 1; }
+    .km-axis { fill: var(--muted); font-size: 11px; font-weight: 700; }
+
+    /* ---- Prognostic risk card (patient summary) ---- */
+    .risk-head { display: flex; align-items: center; gap: 12px; }
+    .risk-score {
+      width: 58px; height: 58px; border-radius: 16px;
+      display: grid; place-items: center; flex: 0 0 auto;
+      font-weight: 900; font-size: 20px; color: #fff; line-height: 1;
+    }
+    .risk-score small { font-size: 11px; font-weight: 700; opacity: 0.85; }
+    .risk-Low  { background: var(--success); }
+    .risk-Moderate { background: var(--accent); }
+    .risk-High { background: var(--danger); }
+    .risk-band-Low  { color: #166534; }
+    .risk-band-Moderate { color: #9a3412; }
+    .risk-band-High { color: #991b1b; }
+    .risk-factors { display: grid; gap: 6px; margin-top: 14px; }
+    .risk-factor {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px; padding: 7px 10px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--panel-soft);
+    }
+    .risk-factor.on { border-color: #fecaca; background: var(--danger-soft); }
+    .risk-factor .pts { font-weight: 800; }

@@ -539,4 +539,226 @@ final class Metrics
 
         return $years;
     }
+
+    // ====================================================================
+    //  Descriptive research analytics — survival, risk, factor breakdowns.
+    //  These summarise the registry's OWN observed data. They are not a
+    //  validated prediction model and must not drive clinical decisions.
+    // ====================================================================
+
+    /** Roll a clinical stage string up to its headline group, or null. */
+    public static function stageGroup(?string $stage): ?string
+    {
+        if ($stage === null || $stage === '') {
+            return null;
+        }
+        if (str_starts_with($stage, 'IV')) {
+            return 'IV';
+        }
+
+        return in_array($stage, ['I', 'II', 'III'], true) ? $stage : null;
+    }
+
+    /**
+     * Kaplan–Meier overall-survival estimate from the registry's own follow-up.
+     * Time is measured from confirmed diagnosis; death is the event, everyone
+     * else is censored at their last known contact.
+     *
+     * @return array{points: array<int, array{0: float, 1: float}>, n: int, events: int, maxMonth: float}
+     */
+    public static function survivalCurve(array $filters = [], ?string $stageGroup = null): array
+    {
+        $today = time();
+        $data  = [];
+
+        foreach (self::rows($filters) as $row) {
+            if (empty($row['diagnosis_date'])) {
+                continue;
+            }
+            if ($stageGroup !== null && self::stageGroup($row['clinical_stage']) !== $stageGroup) {
+                continue;
+            }
+
+            $start = strtotime($row['diagnosis_date']);
+            if ($start === false) {
+                continue;
+            }
+
+            $died     = !empty($row['date_of_death']) || $row['vital_status'] === 'Deceased';
+            $endStr   = $died
+                ? ($row['date_of_death'] ?: ($row['last_followup_date'] ?: date('Y-m-d')))
+                : ($row['last_followup_date'] ?: date('Y-m-d'));
+            $end      = strtotime($endStr) ?: $today;
+            $end      = max($end, $start);
+            $months   = ($end - $start) / (86400 * 30.44);
+
+            $data[] = ['t' => $months, 'event' => $died ? 1 : 0];
+        }
+
+        if ($data === []) {
+            return ['points' => [], 'n' => 0, 'events' => 0, 'maxMonth' => 0.0];
+        }
+
+        usort($data, static fn ($a, $b) => $a['t'] <=> $b['t']);
+
+        $n        = count($data);
+        $survival = 1.0;
+        $points   = [[0.0, 1.0]];
+        $events   = 0;
+        $maxMonth = end($data)['t'];
+
+        // Distinct event times; at each, drop S by the hazard d/atRisk.
+        $eventTimes = [];
+        foreach ($data as $d) {
+            if ($d['event'] === 1) {
+                $key = (string) round($d['t'], 4);
+                $eventTimes[$key] = $d['t'];
+            }
+        }
+        ksort($eventTimes, SORT_NUMERIC);
+
+        foreach ($eventTimes as $t) {
+            $atRisk = count(array_filter($data, static fn ($d) => $d['t'] >= $t - 1e-9));
+            $deaths = count(array_filter($data, static fn ($d) => $d['event'] === 1 && abs($d['t'] - $t) < 1e-9));
+            if ($atRisk > 0) {
+                $survival *= (1 - $deaths / $atRisk);
+                $events   += $deaths;
+                $points[]  = [round($t, 2), round($survival, 4)];
+            }
+        }
+
+        return ['points' => $points, 'n' => $n, 'events' => $events, 'maxMonth' => round($maxMonth, 1)];
+    }
+
+    /** @return array<string, array> KM curve per stage group that has patients. */
+    public static function survivalCurvesByStage(array $filters = []): array
+    {
+        $out = [];
+        foreach (['I', 'II', 'III', 'IV'] as $group) {
+            $curve = self::survivalCurve($filters, $group);
+            if ($curve['n'] > 0) {
+                $out[$group] = $curve;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Transparent, rule-based prognostic risk profile for one patient, built
+     * only from established adverse pathological features. This is descriptive
+     * risk stratification, NOT an individualised outcome prediction.
+     *
+     * @return array{score: int, max: int, band: string, factors: array<int, array{label: string, points: int, present: bool}>, missing: array<int, string>}
+     */
+    public static function riskProfile(array $patient): array
+    {
+        $dg = $patient['diagnosis'] ?? [];
+        $st = $patient['staging'] ?? [];
+
+        $factors = [];
+        $missing  = [];
+
+        // Stage (0–3).
+        $group = self::stageGroup($st['clinical_stage'] ?? null);
+        if ($group === null) {
+            $missing[] = 'Clinical stage';
+        } else {
+            $pts = ['I' => 0, 'II' => 1, 'III' => 2, 'IV' => 3][$group];
+            $factors[] = ['label' => "Stage {$group}", 'points' => $pts, 'present' => $pts > 0];
+        }
+
+        // Binary adverse features.
+        $binary = [
+            'Positive/close margin' => [in_array($dg['margins'] ?? '', ['Positive', 'Close'], true), ($dg['margins'] ?? '') === 'Positive' ? 2 : 1, empty($dg['margins']) || $dg['margins'] === 'Not reported'],
+            'Extranodal extension'  => [($dg['ene'] ?? '') === 'Present', 2, in_array($dg['ene'] ?? '', ['', 'Not reported'], true)],
+            'Perineural invasion'   => [($dg['pni'] ?? '') === 'Present', 1, in_array($dg['pni'] ?? '', ['', 'Not reported'], true)],
+            'Lymphovascular invasion' => [($dg['lvi'] ?? '') === 'Present', 1, in_array($dg['lvi'] ?? '', ['', 'Not reported'], true)],
+        ];
+        foreach ($binary as $label => [$present, $pts, $unknown]) {
+            if ($unknown) {
+                $missing[] = $label;
+                continue;
+            }
+            $factors[] = ['label' => $label, 'points' => $present ? $pts : 0, 'present' => $present];
+        }
+
+        // Depth of invasion > 10 mm (0–1).
+        $doi = $dg['doi_mm'] ?? null;
+        if ($doi === null || $doi === '') {
+            $missing[] = 'Depth of invasion';
+        } else {
+            $factors[] = ['label' => 'Depth of invasion > 10 mm', 'points' => (float) $doi > 10 ? 1 : 0, 'present' => (float) $doi > 10];
+        }
+
+        $score = array_sum(array_column($factors, 'points'));
+        $band  = $score <= 2 ? 'Low' : ($score <= 4 ? 'Moderate' : 'High');
+
+        return ['score' => $score, 'max' => 10, 'band' => $band, 'factors' => $factors, 'missing' => $missing];
+    }
+
+    /** @return array<string, int> cohort count per risk band. */
+    public static function riskDistribution(array $filters = []): array
+    {
+        $out = ['Low' => 0, 'Moderate' => 0, 'High' => 0];
+
+        foreach (self::rows($filters) as $row) {
+            $full = PatientRepository::findFull((int) $row['id']);
+            if ($full === null) {
+                continue;
+            }
+            $out[self::riskProfile($full)['band']]++;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Observed outcomes grouped by a prognostic factor, for the breakdown table.
+     *
+     * @return array<int, array{group: string, n: int, recurrence: ?float, deaths: int, survival: ?float}>
+     */
+    public static function outcomeByStage(array $filters = []): array
+    {
+        $groups = [];
+        $rows   = self::rows($filters);
+        $ids    = array_column($rows, 'id');
+
+        // Which patients have a recurrence, in one query.
+        $recurred = [];
+        if ($ids !== []) {
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            foreach (Database::all("SELECT DISTINCT patient_id FROM recurrences WHERE patient_id IN ({$ph})", $ids) as $r) {
+                $recurred[(int) $r['patient_id']] = true;
+            }
+        }
+
+        foreach ($rows as $row) {
+            $g = self::stageGroup($row['clinical_stage']) ?? 'Unstaged';
+            $groups[$g] ??= ['group' => $g, 'n' => 0, 'rec' => 0, 'deaths' => 0];
+            $groups[$g]['n']++;
+            if (isset($recurred[(int) $row['id']])) {
+                $groups[$g]['rec']++;
+            }
+            if (!empty($row['date_of_death']) || $row['vital_status'] === 'Deceased') {
+                $groups[$g]['deaths']++;
+            }
+        }
+
+        $order = ['I' => 1, 'II' => 2, 'III' => 3, 'IV' => 4, 'Unstaged' => 5];
+        uasort($groups, static fn ($a, $b) => ($order[$a['group']] ?? 9) <=> ($order[$b['group']] ?? 9));
+
+        $out = [];
+        foreach ($groups as $g) {
+            $out[] = [
+                'group'      => $g['group'],
+                'n'          => $g['n'],
+                'recurrence' => Support::percent($g['rec'], $g['n']),
+                'deaths'     => $g['deaths'],
+                'survival'   => Support::percent($g['n'] - $g['deaths'], $g['n']),
+            ];
+        }
+
+        return $out;
+    }
 }

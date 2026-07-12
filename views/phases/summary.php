@@ -201,6 +201,38 @@ $phaseLinks = [
   </div>
 
   <div class="stack">
+    <?php $risk = Metrics::riskProfile($patient); ?>
+    <div class="card pad">
+      <div class="risk-head">
+        <div class="risk-score risk-<?= Support::e($risk['band']) ?>">
+          <?= (int) $risk['score'] ?><small>/<?= (int) $risk['max'] ?></small>
+        </div>
+        <div>
+          <h3 style="margin:0">Prognostic Risk: <span class="risk-band-<?= Support::e($risk['band']) ?>"><?= Support::e($risk['band']) ?></span></h3>
+          <p style="margin:4px 0 0; color:var(--muted); font-size:12px; line-height:1.4">
+            Descriptive stratification from known adverse features — <strong>not a prediction</strong>, not for clinical decisions.
+          </p>
+        </div>
+      </div>
+
+      <?php if ($risk['factors'] !== []): ?>
+        <div class="risk-factors">
+          <?php foreach ($risk['factors'] as $factor): ?>
+            <div class="risk-factor <?= $factor['present'] ? 'on' : '' ?>">
+              <span><?= Support::e($factor['label']) ?></span>
+              <span class="pts">+<?= (int) $factor['points'] ?></span>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+
+      <?php if ($risk['missing'] !== []): ?>
+        <p style="color:var(--muted); font-size:12px; margin:10px 0 0">
+          Not scored (data missing): <?= Support::e(implode(', ', $risk['missing'])) ?>.
+        </p>
+      <?php endif; ?>
+    </div>
+
     <div class="card pad">
       <h3>Demographics</h3>
       <div style="height:12px"></div>

@@ -24,6 +24,7 @@ $groups = [
     'Executive' => [
         'overview' => ['', 'Overview Dashboard'],
         'quality'  => ['', 'MSQH Quality Board'],
+        'research' => ['', 'Research & Forecasting'],
     ],
     'Patient Registry' => [
         'patients' => ['', 'Patient Registry'],
