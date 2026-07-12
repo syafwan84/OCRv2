@@ -9,5 +9,8 @@ config/config.local.php
 # Bundled dev-only PHP binary (~88 MB); not needed on a real server
 tools/php
 
+# Generated deployment build (regenerate from source; contains a data dump)
+infinityfree-upload/
+
 # Editor / OS noise
 .DS_Store
