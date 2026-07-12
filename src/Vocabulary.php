@@ -124,6 +124,24 @@ final class Vocabulary
 
     public const FOLLOWUP_STATUS = ['Scheduled', 'Booked', 'Due', 'Completed', 'Missed', 'Urgent'];
 
+    /** Timepoints for serial anthropometric measurement (pre-op onward). */
+    public const ANTHRO_TIMEPOINTS = ['Pre-op', 'Post-op', '3 months', '6 months', '12 months', '24 months'];
+
+    /**
+     * Face & neck anthropometry fields: column => [label, unit].
+     * BMI is derived from weight and height, not stored.
+     */
+    public const ANTHRO_FIELDS = [
+        'mouth_opening_mm' => ['Mouth opening (interincisal)', 'mm'],
+        'bizygomatic_mm'   => ['Bizygomatic width', 'mm'],
+        'lower_face_mm'    => ['Lower facial height', 'mm'],
+        'neck_circ_cm'     => ['Neck circumference', 'cm'],
+        'submental_mm'     => ['Submental thickness', 'mm'],
+        'weight_kg'        => ['Weight', 'kg'],
+        'height_cm'        => ['Height', 'cm'],
+        'muac_cm'          => ['Mid-upper-arm circumference', 'cm'],
+    ];
+
     public const RECURRENCE_TYPES = ['Local', 'Regional', 'Distant'];
 
     public const DIAGNOSTIC_METHODS = ['Clinical examination', 'Biopsy', 'US-guided FNAC', 'CT', 'MRI', 'PET-CT'];

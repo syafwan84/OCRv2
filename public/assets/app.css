@@ -1187,6 +1187,7 @@
     .ph-surgery      { background: #0ea5e9; }  /* sky    */
     .ph-adjuvant     { background: #ca8a04; }  /* amber  */
     .ph-survivorship { background: #16a34a; }  /* green  */
+    .ph-anthropometry { background: #db2777; }  /* pink   */
 
     .tl-today {
       display: flex;

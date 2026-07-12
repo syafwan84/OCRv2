@@ -115,4 +115,84 @@ $complete = count(array_filter($existing, static fn (array $r): bool => !empty($
   </div>
 </form>
 
+<div style="height:16px"></div>
+
+<?php
+// Index anthropometry rows by timepoint; carry the first recorded height forward
+// so BMI can be computed at later visits where only weight is re-measured.
+$anthro = [];
+foreach ($patient['anthropometry'] ?? [] as $row) {
+    $anthro[$row['timepoint']] = $row;
+}
+$carriedHeight = null;
+foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp) {
+    $h = $anthro[$tp]['height_cm'] ?? null;
+    if ($h !== null && $h !== '') { $carriedHeight = $h; break; }
+}
+?>
+
+<form method="post" action="<?= Support::e(Support::url('rehab', ['action' => 'save-anthro'])) ?>">
+  <?= Csrf::field() ?>
+  <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3>Face &amp; Neck Anthropometry</h3>
+        <p>Serial facial, neck and nutritional measurements from pre-op onward. BMI is computed automatically.</p>
+      </div>
+      <span class="badge teal"><?= count($anthro) ?> / <?= count(Vocabulary::ANTHRO_TIMEPOINTS) ?> timepoints</span>
+    </div>
+    <div class="card-body table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Measurement</th>
+            <?php foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp): ?>
+              <th><?= Support::e($tp) ?></th>
+            <?php endforeach; ?>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Date measured</strong></td>
+            <?php foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp): ?>
+              <td><input type="date" class="input" name="anthro[<?= Support::e($tp) ?>][measured_date]"
+                         value="<?= Support::e($anthro[$tp]['measured_date'] ?? '') ?>" <?= $readonly ? 'disabled' : '' ?>></td>
+            <?php endforeach; ?>
+          </tr>
+
+          <?php foreach (Vocabulary::ANTHRO_FIELDS as $field => [$label, $unit]): ?>
+            <tr>
+              <td><strong><?= Support::e($label) ?></strong> <span style="color:var(--muted)">(<?= Support::e($unit) ?>)</span></td>
+              <?php foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp): ?>
+                <td><input type="number" step="0.1" min="0" class="input"
+                           name="anthro[<?= Support::e($tp) ?>][<?= Support::e($field) ?>]"
+                           value="<?= Support::e($anthro[$tp][$field] ?? '') ?>" <?= $readonly ? 'disabled' : '' ?>></td>
+              <?php endforeach; ?>
+            </tr>
+          <?php endforeach; ?>
+
+          <tr>
+            <td><strong>BMI</strong> <span style="color:var(--muted)">(kg/m², computed)</span></td>
+            <?php foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp):
+                $bmi = Support::bmi($anthro[$tp]['weight_kg'] ?? null, ($anthro[$tp]['height_cm'] ?? null) ?: $carriedHeight);
+            ?>
+              <td><span class="badge <?= $bmi === null ? '' : ($bmi < 18.5 ? 'orange' : ($bmi >= 30 ? 'yellow' : 'green')) ?>">
+                <?= $bmi === null ? '—' : Support::e($bmi) ?>
+              </span></td>
+            <?php endforeach; ?>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <?php if (!$readonly): ?>
+      <div class="card-body" style="padding-top:0">
+        <div class="form-actions"><button type="submit" class="button primary">Save anthropometry</button></div>
+      </div>
+    <?php endif; ?>
+  </div>
+</form>
+
 <?php endif; ?>

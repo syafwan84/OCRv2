@@ -60,6 +60,7 @@ final class PatientRepository
             'factor'
         );
         $patient['rehab']       = Database::all('SELECT * FROM rehab_assessments WHERE patient_id = ? ORDER BY id', [$id]);
+        $patient['anthropometry'] = Database::all('SELECT * FROM anthropometry WHERE patient_id = ? ORDER BY measured_date, id', [$id]);
         $patient['followups']   = Database::all('SELECT * FROM followups WHERE patient_id = ? ORDER BY due_date, id', [$id]);
         $patient['recurrences'] = Database::all('SELECT * FROM recurrences WHERE patient_id = ? ORDER BY date_diagnosed DESC, id DESC', [$id]);
 
@@ -333,6 +334,10 @@ final class PatientRepository
             } elseif (!empty($f['due_date'])) {
                 $add($f['due_date'], 'Follow-up due', $f['timepoint'] ?? '', 'F', 'survivorship');
             }
+        }
+
+        foreach ($p['anthropometry'] ?? [] as $a) {
+            $add($a['measured_date'] ?? null, 'Anthropometry recorded', $a['timepoint'] ?? '', 'N', 'anthropometry');
         }
 
         foreach ($p['recurrences'] ?? [] as $r) {

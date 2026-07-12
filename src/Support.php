@@ -108,6 +108,18 @@ final class Support
         return 'badge red';
     }
 
+    /** Body-mass index from weight (kg) and height (cm), or null if either is missing. */
+    public static function bmi(mixed $weightKg, mixed $heightCm): ?float
+    {
+        $w = self::floatOrNull($weightKg);
+        $h = self::floatOrNull($heightCm);
+        if ($w === null || $h === null || $h <= 0) {
+            return null;
+        }
+
+        return round($w / (($h / 100) ** 2), 1);
+    }
+
     /** Badge colour class for a patient's care status. */
     public static function statusColour(?string $status): string
     {

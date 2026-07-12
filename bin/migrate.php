@@ -22,9 +22,9 @@ $driver = Database::driver();
 $fresh  = in_array('--fresh', $argv, true);
 
 $tables = [
-    'audit_log', 'outcomes', 'recurrences', 'followups', 'rehab_assessments',
-    'adjuvant', 'surgery', 'treatment_plan', 'staging', 'diagnosis',
-    'detection', 'patient_risk_factors', 'patients', 'users',
+    'audit_log', 'outcomes', 'recurrences', 'anthropometry', 'followups',
+    'rehab_assessments', 'adjuvant', 'surgery', 'treatment_plan', 'staging',
+    'diagnosis', 'detection', 'patient_risk_factors', 'patients', 'users',
 ];
 
 if ($fresh) {

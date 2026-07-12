@@ -106,6 +106,7 @@ if ($isPost) {
         'adjuvant:save'        => Actions::savePhase('adjuvant'),
         'outcomes:save'        => Actions::savePhase('outcomes'),
         'rehab:save'           => Actions::saveRehab(),
+        'rehab:save-anthro'    => Actions::saveAnthropometry(),
         'survivorship:generate'=> Actions::generateFollowups(),
         'survivorship:save'    => Actions::saveFollowup(),
         'recurrence:add'       => Actions::addRecurrence(),

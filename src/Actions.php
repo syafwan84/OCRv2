@@ -311,6 +311,45 @@ final class Actions
         self::back('rehab', ['patient_id' => $patientId]);
     }
 
+    // ------------------------------------------------------- anthropometry
+
+    public static function saveAnthropometry(): never
+    {
+        $patientId = self::patientId();
+        $rows      = (array) ($_POST['anthro'] ?? []);
+
+        Database::transaction(static function () use ($patientId, $rows): void {
+            foreach ($rows as $timepoint => $values) {
+                if (!in_array($timepoint, Vocabulary::ANTHRO_TIMEPOINTS, true)) {
+                    continue;
+                }
+
+                $data = ['measured_date' => Support::dateOrNull($values['measured_date'] ?? null)];
+                foreach (array_keys(Vocabulary::ANTHRO_FIELDS) as $field) {
+                    $data[$field] = Support::floatOrNull($values[$field] ?? null);
+                }
+
+                // A row with no date and no measurement is removed rather than stored empty.
+                if (array_filter($data, static fn ($v) => $v !== null) === []) {
+                    Database::run('DELETE FROM anthropometry WHERE patient_id = ? AND timepoint = ?', [$patientId, $timepoint]);
+                    continue;
+                }
+
+                $existing = Database::value('SELECT id FROM anthropometry WHERE patient_id = ? AND timepoint = ?', [$patientId, $timepoint]);
+                if ($existing === null) {
+                    Database::insert('anthropometry', $data + ['patient_id' => $patientId, 'timepoint' => $timepoint]);
+                } else {
+                    Database::update('anthropometry', $data, 'id', $existing);
+                }
+            }
+
+            Audit::record('update', 'anthropometry', $patientId);
+        });
+
+        Flash::success('Anthropometric measurements saved.');
+        self::back('rehab', ['patient_id' => $patientId]);
+    }
+
     // ------------------------------------------------------- survivorship
 
     public static function generateFollowups(): never

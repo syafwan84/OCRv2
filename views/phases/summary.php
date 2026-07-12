@@ -52,6 +52,7 @@ $phaseLabels = [
     'treatment'    => 'Treatment',
     'surgery'      => 'Surgery',
     'adjuvant'     => 'Adjuvant',
+    'anthropometry' => 'Anthropometry',
     'survivorship' => 'Survivorship',
     'recurrence'   => 'Recurrence',
 ];

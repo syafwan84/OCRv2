@@ -157,6 +157,24 @@ CREATE TABLE IF NOT EXISTS followups (
   FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS anthropometry (
+  id               INT AUTO_INCREMENT PRIMARY KEY,
+  patient_id       INT NOT NULL,
+  timepoint        VARCHAR(20) NOT NULL,
+  measured_date    DATE NULL,
+  mouth_opening_mm DECIMAL(5,1) NULL,
+  bizygomatic_mm   DECIMAL(5,1) NULL,
+  lower_face_mm    DECIMAL(5,1) NULL,
+  neck_circ_cm     DECIMAL(5,1) NULL,
+  submental_mm     DECIMAL(5,1) NULL,
+  weight_kg        DECIMAL(5,1) NULL,
+  height_cm        DECIMAL(5,1) NULL,
+  muac_cm          DECIMAL(5,1) NULL,
+  notes            TEXT NULL,
+  UNIQUE KEY uq_patient_timepoint_anthro (patient_id, timepoint),
+  FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS recurrences (
   id                INT AUTO_INCREMENT PRIMARY KEY,
   patient_id        INT NOT NULL,

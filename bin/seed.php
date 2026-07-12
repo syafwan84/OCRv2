@@ -319,6 +319,45 @@ for ($i = 1; $i <= $count; $i++) {
                 'status'     => $m12 ? 'Completed' : 'Due',
             ]);
         }
+
+        // Serial face & neck anthropometry. Mouth opening dips post-op (trismus)
+        // then partly recovers; weight drops then rebounds; neck swells briefly.
+        $height   = mt_rand(150, 178);
+        $baseMO   = mt_rand(38, 47);        // pre-op interincisal opening
+        $baseWt   = mt_rand(55, 80);
+        $baseNeck = mt_rand(34, 40);
+        $baseMuac = mt_rand(24, 30);
+        $baseBizy = mt_rand(125, 142);
+        $baseFace = mt_rand(60, 72);
+        $baseSub  = mt_rand(8, 13);
+
+        // [timepoint, day offset from surgery, mouth mult, weight delta, neck delta, submental delta]
+        $visits = [
+            ['Pre-op',    -mt_rand(2, 10), 1.00,  0,               0,             0],
+            ['Post-op',    mt_rand(12, 18), 0.62, -mt_rand(3, 6),  mt_rand(1, 3),  mt_rand(2, 5)],
+            ['3 months',   92,             0.78, -mt_rand(2, 4),  mt_rand(0, 1),  mt_rand(1, 3)],
+            ['6 months',   183,            0.88, -mt_rand(0, 2),  0,             mt_rand(0, 1)],
+        ];
+        if ($year <= '2024') {
+            $visits[] = ['12 months', 365, 0.94, mt_rand(0, 3), 0, 0];
+        }
+
+        foreach ($visits as [$tp, $off, $moMult, $wtD, $neckD, $subD]) {
+            $when = capToday(date('Y-m-d', strtotime($treatStart . " +{$off} days")));
+            Database::insert('anthropometry', [
+                'patient_id'       => $patientId,
+                'timepoint'        => $tp,
+                'measured_date'    => $when,
+                'mouth_opening_mm' => round($baseMO * $moMult, 1),
+                'bizygomatic_mm'   => $baseBizy,
+                'lower_face_mm'    => $baseFace,
+                'neck_circ_cm'     => $baseNeck + $neckD,
+                'submental_mm'     => $baseSub + $subD,
+                'weight_kg'        => max(40, $baseWt + $wtD),
+                'height_cm'        => $height,
+                'muac_cm'          => round(max(18, $baseMuac + $wtD * 0.3), 1),
+            ]);
+        }
     }
 
     // --- Phase 8: survivorship follow-up ------------------------------------

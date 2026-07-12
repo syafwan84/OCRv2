@@ -147,6 +147,23 @@ CREATE TABLE IF NOT EXISTS followups (
   UNIQUE (patient_id, timepoint)
 );
 
+CREATE TABLE IF NOT EXISTS anthropometry (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  patient_id       INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  timepoint        TEXT NOT NULL,
+  measured_date    TEXT,
+  mouth_opening_mm REAL,
+  bizygomatic_mm   REAL,
+  lower_face_mm    REAL,
+  neck_circ_cm     REAL,
+  submental_mm     REAL,
+  weight_kg        REAL,
+  height_cm        REAL,
+  muac_cm          REAL,
+  notes            TEXT,
+  UNIQUE (patient_id, timepoint)
+);
+
 CREATE TABLE IF NOT EXISTS recurrences (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
   patient_id        INTEGER NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
