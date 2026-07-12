@@ -26,18 +26,39 @@ $outcomes  = $patient['outcomes'];
 $flat = array_merge($detection, $diagnosis, $staging, $plan, $surgery, $outcomes);
 $completeness = Metrics::completenessFor($flat);
 
-$timeline = PatientRepository::timeline($patient);
+$timeline    = PatientRepository::timeline($patient);
+$tlMetrics   = PatientRepository::timelineSummary($patient, $timeline);
 
-// A dot colour class per timeline event type.
+// Dot colour: recurrence and death always stand out; future events go grey;
+// otherwise colour by the care phase the event belongs to.
 $dotClass = static function (array $event): string {
-    if ($event['icon'] === '!') {
+    if ($event['phase'] === 'recurrence') {
         return 'alert';
     }
-    if ($event['icon'] === '×') {
+    if ($event['phase'] === 'death') {
         return 'death';
     }
-    return $event['future'] ? 'future' : '';
+    if ($event['future']) {
+        return 'future';
+    }
+    return 'ph-' . $event['phase'];
 };
+
+// Legend: phase → readable label (only the phases actually present are shown).
+$phaseLabels = [
+    'detection'    => 'Detection',
+    'diagnosis'    => 'Diagnosis',
+    'staging'      => 'Staging & MDT',
+    'treatment'    => 'Treatment',
+    'surgery'      => 'Surgery',
+    'adjuvant'     => 'Adjuvant',
+    'survivorship' => 'Survivorship',
+    'recurrence'   => 'Recurrence',
+];
+$phasesPresent = array_values(array_unique(array_column(
+    array_filter($timeline, static fn ($e) => !$e['future'] && isset($phaseLabels[$e['phase']])),
+    'phase'
+)));
 
 $phaseLinks = [
     'detection'    => 'Detection & Referral',
@@ -94,8 +115,34 @@ $phaseLinks = [
             Record detection, diagnosis or treatment dates and they will appear here as a timeline.
           </div>
         <?php else: ?>
+
+          <?php if ($tlMetrics !== []): ?>
+            <div class="tl-metrics">
+              <?php foreach ($tlMetrics as $m): ?>
+                <div class="tl-metric">
+                  <span class="tl-metric-label"><?= Support::e($m['label']) ?></span>
+                  <strong><?= Support::e($m['value']) ?></strong>
+                  <span class="tl-metric-note"><?= Support::e($m['note']) ?></span>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
+          <?php if ($phasesPresent !== []): ?>
+            <div class="tl-legend">
+              <?php foreach ($phasesPresent as $ph): ?>
+                <span class="tl-legend-item"><span class="tl-swatch ph-<?= Support::e($ph) ?>"></span><?= Support::e($phaseLabels[$ph]) ?></span>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
           <div class="tl">
+            <?php $todayShown = false; ?>
             <?php foreach ($timeline as $event): ?>
+              <?php if (!$todayShown && $event['future']): ?>
+                <div class="tl-today"><span>Today — <?= Support::date(date('Y-m-d')) ?></span></div>
+                <?php $todayShown = true; ?>
+              <?php endif; ?>
               <div class="tl-item <?= $event['future'] ? 'is-future' : '' ?>">
                 <div class="tl-dot <?= Support::e($dotClass($event)) ?>"><?= Support::e($event['icon']) ?></div>
                 <div class="tl-body">
@@ -105,6 +152,12 @@ $phaseLinks = [
                     Day <?= (int) $event['day'] ?> of the pathway
                     <?= $event['future'] ? ' · upcoming' : '' ?>
                   </p>
+                  <?php if (!empty($event['target'])): ?>
+                    <span class="tl-target <?= $event['target']['met'] ? 'ok' : 'over' ?>">
+                      <?= $event['target']['met'] ? '✓' : '!' ?>
+                      <?= (int) $event['target']['days'] ?>d vs &lt;<?= (int) $event['target']['limit'] ?>d target
+                    </span>
+                  <?php endif; ?>
                 </div>
                 <div class="tl-meta">
                   <span class="date"><?= Support::date($event['date']) ?></span>

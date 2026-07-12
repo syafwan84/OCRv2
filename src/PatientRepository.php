@@ -289,10 +289,10 @@ final class PatientRepository
         $today  = date('Y-m-d');
         $events = [];
 
-        $add = static function (?string $date, string $label, string $detail, string $icon) use (&$events): void {
+        $add = static function (?string $date, string $label, string $detail, string $icon, string $phase) use (&$events): void {
             $date = Support::dateOrNull($date);
             if ($date !== null) {
-                $events[] = ['date' => $date, 'label' => $label, 'detail' => trim($detail), 'icon' => $icon];
+                $events[] = ['date' => $date, 'label' => $label, 'detail' => trim($detail), 'icon' => $icon, 'phase' => $phase];
             }
         };
 
@@ -304,52 +304,60 @@ final class PatientRepository
         $adj = $p['adjuvant'] ?? [];
         $o   = $p['outcomes'] ?? [];
 
-        $add($d['date_detected'] ?? null, 'Lesion first detected', $d['detected_by'] ?? '', 'L');
-        $add($d['referral_date'] ?? null, 'Referral generated', $d['referral_source'] ?? '', 'R');
-        $add($d['referral_received_date'] ?? null, 'Referral received', 'Diagnostic pathway opened', 'R');
-        $add($d['first_appointment_date'] ?? null, 'First specialist consultation', '', 'C');
+        $add($d['date_detected'] ?? null, 'Lesion first detected', $d['detected_by'] ?? '', 'L', 'detection');
+        $add($d['referral_date'] ?? null, 'Referral generated', $d['referral_source'] ?? '', 'R', 'detection');
+        $add($d['referral_received_date'] ?? null, 'Referral received', 'Diagnostic pathway opened', 'R', 'detection');
+        $add($d['first_appointment_date'] ?? null, 'First specialist consultation', '', 'C', 'detection');
 
-        $add($dg['biopsy_date'] ?? null, 'Biopsy performed', '', 'B');
-        $add($dg['histopath_date'] ?? null, 'Histopathology result', $dg['histology_type'] ?? '', 'H');
-        $add($dg['diagnosis_date'] ?? null, 'Diagnosis confirmed', $dg['grade'] ?? '', 'D');
+        $add($dg['biopsy_date'] ?? null, 'Biopsy performed', '', 'B', 'diagnosis');
+        $add($dg['histopath_date'] ?? null, 'Histopathology result', $dg['histology_type'] ?? '', 'H', 'diagnosis');
+        $add($dg['diagnosis_date'] ?? null, 'Diagnosis confirmed', $dg['grade'] ?? '', 'D', 'diagnosis');
 
-        $add($s['mdt_date'] ?? null, 'MDT discussion', !empty($s['clinical_stage']) ? 'Stage ' . $s['clinical_stage'] : '', 'M');
+        $add($s['mdt_date'] ?? null, 'MDT discussion', !empty($s['clinical_stage']) ? 'Stage ' . $s['clinical_stage'] : '', 'M', 'staging');
 
         // Treatment: the recorded actual start, or the planned start if it has not happened yet.
         if (!empty($tp['actual_start_date'])) {
-            $add($tp['actual_start_date'], 'Treatment started', $tp['modalities'] ?? '', 'T');
+            $add($tp['actual_start_date'], 'Treatment started', $tp['modalities'] ?? '', 'T', 'treatment');
         } elseif (!empty($tp['planned_start_date'])) {
-            $add($tp['planned_start_date'], 'Treatment planned', $tp['modalities'] ?? '', 'T');
+            $add($tp['planned_start_date'], 'Treatment planned', $tp['modalities'] ?? '', 'T', 'treatment');
         }
 
-        $add($sg['surgery_date'] ?? null, 'Surgery', $sg['procedure_name'] ?? '', 'S');
+        $add($sg['surgery_date'] ?? null, 'Surgery', $sg['procedure_name'] ?? '', 'S', 'surgery');
 
-        $add($adj['rt_start'] ?? null, 'Radiotherapy started', $adj['rt_dose'] ?? '', 'A');
-        $add($adj['rt_end'] ?? null, 'Radiotherapy completed', '', 'A');
+        $add($adj['rt_start'] ?? null, 'Radiotherapy started', $adj['rt_dose'] ?? '', 'A', 'adjuvant');
+        $add($adj['rt_end'] ?? null, 'Radiotherapy completed', '', 'A', 'adjuvant');
 
         foreach ($p['followups'] ?? [] as $f) {
             if (!empty($f['completed_date'])) {
-                $add($f['completed_date'], 'Follow-up completed', $f['timepoint'] ?? '', 'F');
+                $add($f['completed_date'], 'Follow-up completed', $f['timepoint'] ?? '', 'F', 'survivorship');
             } elseif (!empty($f['due_date'])) {
-                $add($f['due_date'], 'Follow-up due', $f['timepoint'] ?? '', 'F');
+                $add($f['due_date'], 'Follow-up due', $f['timepoint'] ?? '', 'F', 'survivorship');
             }
         }
 
         foreach ($p['recurrences'] ?? [] as $r) {
-            $add($r['date_diagnosed'] ?? null, ($r['recurrence_type'] ?? '') . ' recurrence detected', $r['site'] ?? '', '!');
+            $add($r['date_diagnosed'] ?? null, ($r['recurrence_type'] ?? '') . ' recurrence detected', $r['site'] ?? '', '!', 'recurrence');
         }
 
-        $add($o['date_of_death'] ?? null, 'Deceased', $o['cause_of_death'] ?? '', '×');
+        $add($o['date_of_death'] ?? null, 'Deceased', $o['cause_of_death'] ?? '', '×', 'death');
 
         if ($events === []) {
             return [];
         }
 
-        // Sort ascending by date; equal dates keep insertion order (stable-ish
-        // via a secondary index) so a same-day sequence reads in pathway order.
-        usort($events, static function (array $a, array $b): int {
-            return $a['date'] <=> $b['date'];
-        });
+        // Attach quality-target evaluation to the events that close a tracked
+        // care-pathway interval, so the timeline shows on-target / breached gaps.
+        $treatStart = $tp['actual_start_date'] ?? ($sg['surgery_date'] ?? null);
+        $targets = [
+            'First specialist consultation' => [Support::daysBetween($d['referral_received_date'] ?? null, $d['first_appointment_date'] ?? null), 'referral_to_consult'],
+            'Biopsy performed'              => [Support::daysBetween($d['first_appointment_date'] ?? null, $dg['biopsy_date'] ?? null), 'consult_to_biopsy'],
+            'Histopathology result'         => [Support::daysBetween($dg['biopsy_date'] ?? null, $dg['histopath_date'] ?? null), 'biopsy_to_histopath'],
+            'MDT discussion'                => [Support::daysBetween($dg['diagnosis_date'] ?? null, $s['mdt_date'] ?? null), 'diagnosis_to_mdt'],
+            'Treatment started'             => [Support::daysBetween($s['mdt_date'] ?? null, $treatStart), 'mdt_to_treatment'],
+        ];
+
+        // Sort ascending by date; equal dates keep pathway order via a stable sort.
+        usort($events, static fn (array $a, array $b): int => $a['date'] <=> $b['date']);
 
         $first = $events[0]['date'];
         $prev  = null;
@@ -358,6 +366,13 @@ final class PatientRepository
             $e['day']    = Support::daysBetween($first, $e['date']);
             $e['gap']    = $prev === null ? null : Support::daysBetween($prev, $e['date']);
             $e['future'] = $e['date'] > $today;
+            $e['target'] = null;
+
+            if (isset($targets[$e['label']]) && $targets[$e['label']][0] !== null) {
+                [$days, $key] = $targets[$e['label']];
+                $limit = Vocabulary::QUALITY_TARGETS[$key][1];
+                $e['target'] = ['days' => (int) $days, 'limit' => $limit, 'met' => $days <= $limit];
+            }
 
             if ($e['date'] === $today) {
                 $e['relative'] = 'Today';
@@ -374,6 +389,69 @@ final class PatientRepository
         unset($e);
 
         return $events;
+    }
+
+    /**
+     * Headline metrics derived from a patient's timeline, for the summary strip:
+     * total pathway span, time since diagnosis, referral-to-treatment interval
+     * and follow-up completion.
+     *
+     * @param array<int, array<string, mixed>> $timeline  Output of timeline().
+     * @return array<int, array{label: string, value: string, note: string}>
+     */
+    public static function timelineSummary(array $p, array $timeline): array
+    {
+        $today = date('Y-m-d');
+        $past  = array_filter($timeline, static fn (array $e): bool => !$e['future']);
+
+        $out = [];
+
+        // Total pathway span: first recorded event to the last past event (or today).
+        if ($past !== []) {
+            $firstDate = reset($past)['date'];
+            $lastDate  = end($past)['date'];
+            $span      = (int) Support::daysBetween($firstDate, $lastDate);
+            $out[] = [
+                'label' => 'Pathway span',
+                'value' => $span >= 60 ? round($span / 30.44, 1) . ' mo' : $span . ' d',
+                'note'  => 'First event to most recent.',
+            ];
+        }
+
+        // Time since diagnosis.
+        $dxDate = $p['diagnosis']['diagnosis_date'] ?? null;
+        if ($dxDate) {
+            $since = (int) Support::daysBetween($dxDate, $today);
+            $out[] = [
+                'label' => 'Since diagnosis',
+                'value' => $since >= 60 ? round($since / 30.44, 1) . ' mo' : max(0, $since) . ' d',
+                'note'  => 'From confirmed diagnosis to today.',
+            ];
+        }
+
+        // Referral received to treatment start — the whole front-end pathway.
+        $treatStart = $p['treatment_plan']['actual_start_date'] ?? ($p['surgery']['surgery_date'] ?? null);
+        $r2t = Support::daysBetween($p['detection']['referral_received_date'] ?? null, $treatStart);
+        if ($r2t !== null) {
+            $out[] = [
+                'label' => 'Referral → treatment',
+                'value' => (int) $r2t . ' d',
+                'note'  => 'Whole diagnostic-to-treatment interval.',
+            ];
+        }
+
+        // Follow-up completion.
+        $followups = $p['followups'] ?? [];
+        if ($followups !== []) {
+            $done = count(array_filter($followups, static fn (array $f): bool => !empty($f['completed_date'])));
+            $out[] = [
+                'label' => 'Follow-ups done',
+                'value' => $done . ' / ' . count($followups),
+                'note'  => 'Completed surveillance visits.',
+            ];
+        }
+
+        return $out;
     }
 
     /**

@@ -1136,3 +1136,86 @@
       padding: 2px 8px;
     }
     .tl-item.is-future .tl-body h4 { color: var(--muted); }
+
+    /* ---- Richer timeline: phase colours, metrics strip, legend, targets ---- */
+    .tl-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .tl-metric {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel-soft);
+      padding: 11px 13px;
+    }
+    .tl-metric-label {
+      display: block;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .tl-metric strong { display: block; font-size: 20px; letter-spacing: -0.03em; margin: 3px 0 2px; }
+    .tl-metric-note { font-size: 11px; color: var(--muted); line-height: 1.35; }
+
+    .tl-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px dashed var(--line);
+    }
+    .tl-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .tl-swatch { width: 11px; height: 11px; border-radius: 4px; display: inline-block; }
+
+    /* Care-phase palette, shared by dots and legend swatches. */
+    .ph-detection    { background: #0f766e; }  /* teal   */
+    .ph-diagnosis    { background: #2563eb; }  /* blue   */
+    .ph-staging      { background: #7c3aed; }  /* purple */
+    .ph-treatment    { background: #f97316; }  /* orange */
+    .ph-surgery      { background: #0ea5e9; }  /* sky    */
+    .ph-adjuvant     { background: #ca8a04; }  /* amber  */
+    .ph-survivorship { background: #16a34a; }  /* green  */
+
+    .tl-today {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 2px 0 18px;
+      padding-left: 4px;
+    }
+    .tl-today::before,
+    .tl-today::after { content: ""; height: 2px; background: var(--accent); flex: 1; border-radius: 2px; }
+    .tl-today span {
+      font-size: 11px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .tl-target {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 7px;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 999px;
+      padding: 3px 9px;
+      border: 1px solid transparent;
+    }
+    .tl-target.ok   { background: var(--success-soft); color: #166534; border-color: #bbf7d0; }
+    .tl-target.over { background: var(--danger-soft);  color: #991b1b; border-color: #fecaca; }
