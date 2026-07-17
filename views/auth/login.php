@@ -10,7 +10,9 @@ use Registry\Support;
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f7fb">
+  <meta name="color-scheme" content="light">
   <title>Sign in — SASMEC @ IIUM Oral Cancer Registry</title>
   <link rel="stylesheet" href="assets/app.css">
 </head>
@@ -28,7 +30,7 @@ use Registry\Support;
       <?php endforeach; ?>
 
       <?php if (!empty($error)): ?>
-        <div class="flash error" style="margin-bottom:14px"><?= Support::e($error) ?></div>
+        <div class="flash error" role="alert" style="margin-bottom:14px"><?= Support::e($error) ?></div>
       <?php endif; ?>
 
       <form method="post" action="<?= Support::e(Support::url('login')) ?>">

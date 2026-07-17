@@ -114,7 +114,7 @@
       gap: 10px;
       align-items: center;
       font-size: 14px;
-      transition: 160ms ease;
+      transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
     }
 
     .nav-button:hover,
@@ -911,7 +911,7 @@
     .field label[for] { cursor: pointer; }
 
     /* Chips wrap a real checkbox so multi-selects post correctly. */
-    .chip { cursor: pointer; user-select: none; transition: 140ms ease; }
+    .chip { cursor: pointer; user-select: none; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
     .chip input { position: absolute; opacity: 0; pointer-events: none; }
     .chip:has(input:checked) {
       color: var(--brand-dark);
@@ -1248,3 +1248,112 @@
     }
     .risk-factor.on { border-color: #fecaca; background: var(--danger-soft); }
     .risk-factor .pts { font-weight: 800; }
+
+    /* ============================================================
+       Accessibility & polish pass
+       ============================================================ */
+
+    :root { color-scheme: light; }
+
+    /* Respect users who ask for less motion. */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    /* Consistent, intentional touch behaviour on all controls. */
+    a, button, select, input, textarea, label.chip, [role="button"] {
+      touch-action: manipulation;
+    }
+
+    /* --- Visible keyboard focus everywhere (was missing) --- */
+    a:focus-visible,
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+    /* On the dark sidebar a teal ring is invisible — use white. */
+    .sidebar a:focus-visible,
+    .sidebar button:focus-visible {
+      outline-color: #fff;
+    }
+    /* Compound controls: ring the wrapper, not the bare field. */
+    .searchbox:focus-within {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16);
+    }
+    .searchbox input:focus-visible { outline: none; }
+    /* The chip hides its checkbox; surface focus on the visible pill. */
+    .chip:has(input:focus-visible) {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
+    /* --- Hover affordance on buttons (links/nav already had it) --- */
+    .button { transition: filter 140ms ease, background-color 140ms ease, border-color 140ms ease; }
+    .button:hover:not(:disabled) { filter: brightness(1.04); }
+    .button.ghost:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-dark); }
+    .button.small:hover:not(:disabled) { filter: brightness(1.04); }
+
+    /* --- Numeric alignment: figures line up in tables and stats --- */
+    .metric-value, .metric-note, td, th,
+    .tl-meta, .tl-metric strong, .risk-score, .km-axis,
+    .pagination, .bar-row strong {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* --- Comfortable tap targets on touch devices --- */
+    @media (pointer: coarse) {
+      .button.small { min-height: 40px; }
+      .pagination a, .pagination span { min-width: 40px; height: 40px; }
+      td .row-actions .button { min-height: 40px; }
+      /* Give inline record links in tables more vertical room to tap. */
+      .table-wrap td { padding-top: 14px; padding-bottom: 14px; }
+    }
+
+    /* --- Skip link for keyboard users --- */
+    .skip-link {
+      position: absolute;
+      left: 12px;
+      top: -60px;
+      z-index: 1000;
+      background: var(--brand);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 13px;
+      text-decoration: none;
+      transition: top 140ms ease;
+    }
+    .skip-link:focus { top: 12px; }
+
+    /* Headings/anchors clear the sticky topbar when deep-linked. */
+    [id] { scroll-margin-top: 84px; }
+
+    @media print {
+      .skip-link { display: none !important; }
+    }
+
+    /* --- Responsive nav refinements (polish pass) --- */
+    @media (max-width: 1180px) {
+      /* The selected-patient context spans the full nav grid, like the titles. */
+      .nav-context { grid-column: 1 / -1; }
+    }
+    @media (max-width: 720px) {
+      /* Two compact columns so the stacked sidebar doesn't bury the content. */
+      .nav-area { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .main { padding: 16px 16px 28px; }
+      /* Filters go full-width and wrap cleanly under the search. */
+      .filters .select, .filters .button { flex: 1 1 44%; }
+      .page-title h2 { font-size: 24px; }
+    }

@@ -166,8 +166,9 @@ foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp) {
             <tr>
               <td><strong><?= Support::e($label) ?></strong> <span style="color:var(--muted)">(<?= Support::e($unit) ?>)</span></td>
               <?php foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp): ?>
-                <td><input type="number" step="0.1" min="0" class="input"
+                <td><input type="number" step="0.1" min="0" inputmode="decimal" class="input"
                            name="anthro[<?= Support::e($tp) ?>][<?= Support::e($field) ?>]"
+                           aria-label="<?= Support::e($label . ' at ' . $tp) ?>"
                            value="<?= Support::e($anthro[$tp][$field] ?? '') ?>" <?= $readonly ? 'disabled' : '' ?>></td>
               <?php endforeach; ?>
             </tr>

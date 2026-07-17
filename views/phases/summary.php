@@ -145,7 +145,7 @@ $phaseLinks = [
                 <?php $todayShown = true; ?>
               <?php endif; ?>
               <div class="tl-item <?= $event['future'] ? 'is-future' : '' ?>">
-                <div class="tl-dot <?= Support::e($dotClass($event)) ?>"><?= Support::e($event['icon']) ?></div>
+                <div class="tl-dot <?= Support::e($dotClass($event)) ?>" aria-hidden="true"><?= Support::e($event['icon']) ?></div>
                 <div class="tl-body">
                   <h4><?= Support::e($event['label']) ?></h4>
                   <p>

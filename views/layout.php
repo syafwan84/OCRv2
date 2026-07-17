@@ -16,20 +16,23 @@ $title = $title ?? 'Dashboard';
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f7fb">
+  <meta name="color-scheme" content="light">
   <title><?= Support::e($title) ?> — SASMEC @ IIUM Oral Cancer Registry</title>
   <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <div class="app">
     <?php View::partial('partials/sidebar', ['page' => $page]); ?>
 
-    <main class="main">
+    <main class="main" id="main">
       <?php View::partial('partials/topbar', ['page' => $page, 'filters' => $filters ?? []]); ?>
 
       <?php $flashes = Registry\Flash::take(); ?>
       <?php if ($flashes !== []): ?>
-        <div class="flash-stack">
+        <div class="flash-stack" role="status" aria-live="polite">
           <?php foreach ($flashes as $flash): ?>
             <div class="flash <?= Support::e($flash['type']) ?>">
               <?= Support::e($flash['message']) ?>
