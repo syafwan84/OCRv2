@@ -109,6 +109,19 @@ final class Form
         return $html . '</div>';
     }
 
+    /**
+     * Attributes for a form whose record is already saved: its cards show the
+     * values as text, with a pen button (for editors) to edit one card at a time.
+     */
+    public static function lockable(bool $saved): string
+    {
+        if (!$saved) {
+            return '';
+        }
+
+        return ' data-lockable' . (Auth::canEdit() ? ' data-can-edit' : '');
+    }
+
     /** A read-only field/value pair, matching the chips/field visual style. */
     public static function readonly(string $label, mixed $value): string
     {

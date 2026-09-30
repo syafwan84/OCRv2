@@ -29,7 +29,7 @@ $readonly = !Auth::canEdit();
 <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
 
 <div class="grid two">
-  <form class="card pad" method="post" action="<?= Support::e(Support::url('detection', ['action' => 'save'])) ?>">
+  <form class="card pad" method="post" action="<?= Support::e(Support::url('detection', ['action' => 'save'])) ?>"<?= Form::lockable(!empty($patient['detection'])) ?>>
     <?= Csrf::field() ?>
     <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
 

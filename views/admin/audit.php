@@ -7,7 +7,7 @@ use Registry\Support;
 <div class="page-title">
   <div>
     <h2>Audit Trail</h2>
-    <p>Append-only record of every login, create, update, delete and export. Entries are never modified or removed.</p>
+    <p>Append-only record of every login, create, update, delete, restore and export, with the values before and after each change. Entries are never modified or removed.</p>
   </div>
   <span class="badge purple">Last <?= count($entries) ?> entries</span>
 </div>
@@ -30,6 +30,7 @@ use Registry\Support;
                   'login'    => 'badge teal',
                   'logout'   => 'badge',
                   'export'   => 'badge purple',
+                  'restore'  => 'badge orange',
                   default    => 'badge yellow',
               };
           ?>
@@ -39,7 +40,25 @@ use Registry\Support;
               <td><span class="<?= Support::e($badge) ?>"><?= Support::e($entry['action']) ?></span></td>
               <td><?= Support::e($entry['entity']) ?></td>
               <td><?= Support::show($entry['entity_id']) ?></td>
-              <td><?= Support::show($entry['details']) ?></td>
+              <td class="audit-details">
+                <?= Support::show($entry['details']) ?>
+                <?php $changes = $entry['changes'] ? json_decode($entry['changes'], true) : []; ?>
+                <?php if ($changes): ?>
+                  <details class="audit-changes">
+                    <summary><?= count($changes) ?> field<?= count($changes) === 1 ? '' : 's' ?> · before → after</summary>
+                    <ul>
+                      <?php foreach ($changes as $c): ?>
+                        <li>
+                          <span class="f"><?= Support::e($c['field']) ?></span>
+                          <span class="from"><?= $c['from'] === null || $c['from'] === '' ? '—' : Support::e((string) $c['from']) ?></span>
+                          <span class="arrow" aria-label="changed to">→</span>
+                          <span class="to"><?= $c['to'] === null || $c['to'] === '' ? '—' : Support::e((string) $c['to']) ?></span>
+                        </li>
+                      <?php endforeach; ?>
+                    </ul>
+                  </details>
+                <?php endif; ?>
+              </td>
               <td><?= Support::show($entry['ip_address']) ?></td>
             </tr>
           <?php endforeach; ?>

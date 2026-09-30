@@ -49,7 +49,7 @@ $target  = Vocabulary::QUALITY_TARGETS['diagnosis_to_mdt'][1];
 
 <div style="height:16px"></div>
 
-<form method="post" action="<?= Support::e(Support::url('staging', ['action' => 'save'])) ?>">
+<form method="post" action="<?= Support::e(Support::url('staging', ['action' => 'save'])) ?>"<?= Form::lockable(!empty($patient['staging'])) ?>>
   <?= Csrf::field() ?>
   <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
 

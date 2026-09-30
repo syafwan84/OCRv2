@@ -31,11 +31,13 @@ final class PatientRepository
 
     public const DEFAULT_SORT = 'mrn';
 
+    /** An active (not deleted) patient. */
     public static function find(int $id): ?array
     {
-        return Database::one('SELECT * FROM patients WHERE id = ?', [$id]);
+        return Database::one('SELECT * FROM patients WHERE id = ? AND deleted_at IS NULL', [$id]);
     }
 
+    /** Any patient with this MRN, including deleted ones (MRNs stay unique). */
     public static function findByMrn(string $mrn): ?array
     {
         return Database::one('SELECT * FROM patients WHERE mrn = ?', [$mrn]);
@@ -62,7 +64,7 @@ final class PatientRepository
         $patient['rehab']       = Database::all('SELECT * FROM rehab_assessments WHERE patient_id = ? ORDER BY id', [$id]);
         $patient['anthropometry'] = Database::all('SELECT * FROM anthropometry WHERE patient_id = ? ORDER BY measured_date, id', [$id]);
         $patient['followups']   = Database::all('SELECT * FROM followups WHERE patient_id = ? ORDER BY due_date, id', [$id]);
-        $patient['recurrences'] = Database::all('SELECT * FROM recurrences WHERE patient_id = ? ORDER BY date_diagnosed DESC, id DESC', [$id]);
+        $patient['recurrences'] = Database::all('SELECT * FROM recurrences WHERE patient_id = ? AND deleted_at IS NULL ORDER BY date_diagnosed DESC, id DESC', [$id]);
 
         return $patient;
     }
@@ -75,7 +77,7 @@ final class PatientRepository
      */
     public static function search(array $filters, int $page = 1, int $perPage = 25): array
     {
-        $where  = [];
+        $where  = ['p.deleted_at IS NULL'];
         $params = [];
 
         $q = trim($filters['q'] ?? '');
@@ -169,7 +171,9 @@ final class PatientRepository
             $now = date('Y-m-d H:i:s');
             $id  = Database::insert('patients', $data + ['created_at' => $now, 'updated_at' => $now]);
             self::syncRiskFactors($id, $riskFactors);
-            Audit::record('create', 'patient', $id, 'MRN ' . $data['mrn']);
+
+            History::recordCreated('patient', $id, 'Patient created');
+            Audit::record('create', 'patient', $id, 'MRN ' . $data['mrn'], History::diff(null, History::snapshot('patient', $id)));
 
             return $id;
         });
@@ -177,13 +181,16 @@ final class PatientRepository
 
     public static function updatePatient(int $id, array $data, array $riskFactors): void
     {
-        Database::transaction(static function () use ($id, $data, $riskFactors): void {
+        History::track('patient', $id, static function () use ($id, $data, $riskFactors): void {
             Database::update('patients', $data + ['updated_at' => date('Y-m-d H:i:s')], 'id', $id);
             self::syncRiskFactors($id, $riskFactors);
-            Audit::record('update', 'patient', $id, 'MRN ' . ($data['mrn'] ?? ''));
-        });
+        }, ['details' => 'MRN ' . ($data['mrn'] ?? '') . ' · Patient details']);
     }
 
+    /**
+     * Move a patient to Deleted records. Nothing is erased: every linked record
+     * stays in place and an administrator can restore the patient.
+     */
     public static function delete(int $id): void
     {
         $patient = self::find($id);
@@ -191,12 +198,44 @@ final class PatientRepository
             return;
         }
 
-        Database::transaction(static function () use ($id, $patient): void {
-            // SQLite honours ON DELETE CASCADE only with the pragma set (it is);
-            // MySQL InnoDB cascades natively. Child rows go with the parent.
-            Database::run('DELETE FROM patients WHERE id = ?', [$id]);
-            Audit::record('delete', 'patient', $id, 'MRN ' . $patient['mrn']);
-        });
+        Database::update('patients', [
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'deleted_by' => Auth::user()['username'] ?? null,
+        ], 'id', $id);
+        Audit::record('delete', 'patient', $id, 'MRN ' . $patient['mrn'] . ' moved to Deleted records');
+    }
+
+    public static function restore(int $id): ?array
+    {
+        $patient = Database::one('SELECT * FROM patients WHERE id = ? AND deleted_at IS NOT NULL', [$id]);
+        if (!$patient) {
+            return null;
+        }
+
+        Database::update('patients', ['deleted_at' => null, 'deleted_by' => null], 'id', $id);
+        Audit::record('restore', 'patient', $id, 'MRN ' . $patient['mrn'] . ' restored from Deleted records');
+
+        return $patient;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public static function deletedPatients(): array
+    {
+        return Database::all(
+            'SELECT id, mrn, name, care_status, deleted_at, deleted_by FROM patients
+             WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC'
+        );
+    }
+
+    /** @return array<int, array<string, mixed>> recurrences deleted from active patients */
+    public static function deletedRecurrences(): array
+    {
+        return Database::all(
+            'SELECT r.*, p.mrn, p.name FROM recurrences r
+             JOIN patients p ON p.id = r.patient_id
+             WHERE r.deleted_at IS NOT NULL AND p.deleted_at IS NULL
+             ORDER BY r.deleted_at DESC'
+        );
     }
 
     /** @param array<int, string> $factors */
@@ -218,8 +257,9 @@ final class PatientRepository
             throw new \InvalidArgumentException("Unknown phase table: {$table}");
         }
 
-        Database::upsertPhase($table, $patientId, $data);
-        Audit::record('update', $table, $patientId);
+        History::track($table, $patientId, static function () use ($table, $patientId, $data): void {
+            Database::upsertPhase($table, $patientId, $data);
+        });
     }
 
     /**
@@ -251,10 +291,6 @@ final class PatientRepository
             $created++;
         }
 
-        if ($created > 0) {
-            Audit::record('generate', 'followups', $patientId, "{$created} timepoints from {$anchorDate}");
-        }
-
         return $created;
     }
 
@@ -267,7 +303,8 @@ final class PatientRepository
             "SELECT f.*, p.mrn, p.name
              FROM followups f
              JOIN patients p ON p.id = f.patient_id
-             WHERE f.completed_date IS NULL
+             WHERE p.deleted_at IS NULL
+               AND f.completed_date IS NULL
                AND f.due_date IS NOT NULL
                AND f.due_date <= ?
              ORDER BY f.due_date",
@@ -278,7 +315,7 @@ final class PatientRepository
     /** Minimal id/mrn/name list for the patient pickers on each phase page. */
     public static function pickerList(): array
     {
-        return Database::all('SELECT id, mrn, name FROM patients ORDER BY mrn DESC');
+        return Database::all('SELECT id, mrn, name FROM patients WHERE deleted_at IS NULL ORDER BY mrn DESC');
     }
 
     /**
@@ -481,7 +518,8 @@ final class PatientRepository
              LEFT JOIN diagnosis dg ON dg.patient_id = p.id
              LEFT JOIN treatment_plan tp ON tp.patient_id = p.id
              LEFT JOIN surgery sg ON sg.patient_id = p.id
-             WHERE st.mdt_date IS NOT NULL
+             WHERE p.deleted_at IS NULL
+               AND st.mdt_date IS NOT NULL
                AND tp.actual_start_date IS NULL
                AND sg.surgery_date IS NULL
              ORDER BY st.mdt_date
@@ -500,6 +538,7 @@ final class PatientRepository
         return Database::all(
             "SELECT p.id, p.mrn, a.indication, a.rt_start, a.rt_status, a.chemo_regimen
              FROM adjuvant a JOIN patients p ON p.id = a.patient_id
+             WHERE p.deleted_at IS NULL
              ORDER BY CASE WHEN a.rt_start IS NULL THEN 0 ELSE 1 END, a.rt_start DESC
              LIMIT {$limit}"
         );

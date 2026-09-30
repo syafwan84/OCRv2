@@ -25,7 +25,7 @@ final class Metrics
             return self::$rows;
         }
 
-        $where  = [];
+        $where  = ['p.deleted_at IS NULL'];
         $params = [];
 
         if (!empty($filters['year'])) {
@@ -37,8 +37,13 @@ final class Metrics
             $params['site'] = $filters['site'];
         }
         if (!empty($filters['stage'])) {
-            $where[] = 'st.clinical_stage = :stage';
-            $params['stage'] = $filters['stage'];
+            if ($filters['stage'] === 'IV') {
+                $where[] = 'st.clinical_stage LIKE :stage';
+                $params['stage'] = 'IV%';
+            } else {
+                $where[] = 'st.clinical_stage = :stage';
+                $params['stage'] = $filters['stage'];
+            }
         }
 
         $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
@@ -186,7 +191,7 @@ final class Metrics
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $rows = Database::all(
-            "SELECT DISTINCT patient_id, recurrence_type FROM recurrences WHERE patient_id IN ({$placeholders})",
+            "SELECT DISTINCT patient_id, recurrence_type FROM recurrences WHERE deleted_at IS NULL AND patient_id IN ({$placeholders})",
             $ids
         );
 
@@ -210,7 +215,7 @@ final class Metrics
 
         return array_column(
             Database::all(
-                "SELECT DISTINCT patient_id FROM recurrences WHERE patient_id IN ({$placeholders})",
+                "SELECT DISTINCT patient_id FROM recurrences WHERE deleted_at IS NULL AND patient_id IN ({$placeholders})",
                 $patientIds
             ),
             'patient_id'
@@ -395,8 +400,8 @@ final class Metrics
     public static function followupAdherence(): ?float
     {
         $today = date('Y-m-d');
-        $due   = (int) Database::value('SELECT COUNT(*) FROM followups WHERE due_date IS NOT NULL AND due_date <= ?', [$today]);
-        $done  = (int) Database::value('SELECT COUNT(*) FROM followups WHERE completed_date IS NOT NULL AND due_date <= ?', [$today]);
+        $due   = (int) Database::value('SELECT COUNT(*) FROM followups f JOIN patients p ON p.id = f.patient_id WHERE p.deleted_at IS NULL AND f.due_date IS NOT NULL AND f.due_date <= ?', [$today]);
+        $done  = (int) Database::value('SELECT COUNT(*) FROM followups f JOIN patients p ON p.id = f.patient_id WHERE p.deleted_at IS NULL AND f.completed_date IS NOT NULL AND f.due_date <= ?', [$today]);
 
         return Support::percent($done, $due);
     }
@@ -498,7 +503,7 @@ final class Metrics
             'SELECT COUNT(*) FROM patients p
              JOIN surgery s ON s.patient_id = p.id
              LEFT JOIN rehab_assessments r ON r.patient_id = p.id
-             WHERE s.surgery_date IS NOT NULL AND s.surgery_date <= ? AND r.id IS NULL',
+             WHERE p.deleted_at IS NULL AND s.surgery_date IS NOT NULL AND s.surgery_date <= ? AND r.id IS NULL',
             [date('Y-m-d', strtotime('-6 months'))]
         );
         if ($rehabGap > 0) {
@@ -527,7 +532,7 @@ final class Metrics
     /** Distinct diagnosis years present in the data, newest first. */
     public static function availableYears(): array
     {
-        $rows = Database::all('SELECT DISTINCT diagnosis_date FROM diagnosis WHERE diagnosis_date IS NOT NULL');
+        $rows = Database::all('SELECT DISTINCT d.diagnosis_date FROM diagnosis d JOIN patients p ON p.id = d.patient_id WHERE p.deleted_at IS NULL AND d.diagnosis_date IS NOT NULL');
 
         $years = [];
         foreach ($rows as $row) {
@@ -728,7 +733,7 @@ final class Metrics
         $recurred = [];
         if ($ids !== []) {
             $ph = implode(',', array_fill(0, count($ids), '?'));
-            foreach (Database::all("SELECT DISTINCT patient_id FROM recurrences WHERE patient_id IN ({$ph})", $ids) as $r) {
+            foreach (Database::all("SELECT DISTINCT patient_id FROM recurrences WHERE deleted_at IS NULL AND patient_id IN ({$ph})", $ids) as $r) {
                 $recurred[(int) $r['patient_id']] = true;
             }
         }

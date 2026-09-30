@@ -22,7 +22,7 @@ $driver = Database::driver();
 $fresh  = in_array('--fresh', $argv, true);
 
 $tables = [
-    'audit_log', 'outcomes', 'recurrences', 'anthropometry', 'followups',
+    'record_versions', 'audit_log', 'outcomes', 'recurrences', 'anthropometry', 'followups',
     'rehab_assessments', 'adjuvant', 'surgery', 'treatment_plan', 'staging',
     'diagnosis', 'detection', 'patient_risk_factors', 'patients', 'users',
 ];
@@ -74,6 +74,23 @@ foreach (array_filter(array_map('trim', explode(';', $sql)), 'strlen') as $state
 }
 
 echo "Schema applied.\n";
+
+// CREATE TABLE IF NOT EXISTS leaves existing tables alone, so columns added in
+// later releases are applied here, only where missing.
+$addedColumns = [
+    ['patients',    'deleted_at', $driver === 'mysql' ? 'DATETIME NULL' : 'TEXT'],
+    ['patients',    'deleted_by', $driver === 'mysql' ? 'VARCHAR(64) NULL' : 'TEXT'],
+    ['recurrences', 'deleted_at', $driver === 'mysql' ? 'DATETIME NULL' : 'TEXT'],
+    ['recurrences', 'deleted_by', $driver === 'mysql' ? 'VARCHAR(64) NULL' : 'TEXT'],
+    ['audit_log',   'changes',    $driver === 'mysql' ? 'MEDIUMTEXT NULL' : 'TEXT'],
+];
+
+foreach ($addedColumns as [$table, $column, $type]) {
+    if (!in_array($column, Database::columns($table), true)) {
+        Database::run("ALTER TABLE {$table} ADD COLUMN {$column} {$type}");
+        echo "Added column {$table}.{$column}.\n";
+    }
+}
 
 $adminCount = (int) Database::value("SELECT COUNT(*) FROM users WHERE role = 'admin'");
 

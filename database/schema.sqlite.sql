@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS patients (
   care_status  TEXT NOT NULL DEFAULT 'Registered',
   vital_status TEXT NOT NULL DEFAULT 'Alive',
   created_at   TEXT NOT NULL,
-  updated_at   TEXT NOT NULL
+  updated_at   TEXT NOT NULL,
+  deleted_at   TEXT,
+  deleted_by   TEXT
 );
 
 CREATE TABLE IF NOT EXISTS patient_risk_factors (
@@ -172,7 +174,9 @@ CREATE TABLE IF NOT EXISTS recurrences (
   site              TEXT,
   diagnostic_method TEXT,
   treatment         TEXT,
-  status            TEXT
+  status            TEXT,
+  deleted_at        TEXT,
+  deleted_by        TEXT
 );
 
 CREATE TABLE IF NOT EXISTS outcomes (
@@ -199,7 +203,22 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entity     TEXT NOT NULL,
   entity_id  INTEGER,
   details    TEXT,
+  changes    TEXT,
   ip_address TEXT,
+  created_at TEXT NOT NULL
+);
+
+-- Every saved state of a patient's record, one section at a time, so earlier
+-- values can be viewed and restored. data is a JSON snapshot (NULL = no record).
+CREATE TABLE IF NOT EXISTS record_versions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  patient_id INTEGER NOT NULL,
+  section    TEXT NOT NULL,
+  version    INTEGER NOT NULL,
+  data       TEXT,
+  note       TEXT,
+  user_id    INTEGER,
+  username   TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -207,3 +226,4 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_diagnosis_date ON diagnosis (diagnosis_date);
 CREATE INDEX IF NOT EXISTS idx_followups_due ON followups (due_date);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at);
+CREATE INDEX IF NOT EXISTS idx_versions_record ON record_versions (patient_id, section, version);

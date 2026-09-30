@@ -18,6 +18,7 @@ use Registry\Auth;
 use Registry\Csrf;
 use Registry\Database;
 use Registry\Flash;
+use Registry\History;
 use Registry\Metrics;
 use Registry\PatientRepository;
 use Registry\Support;
@@ -99,6 +100,9 @@ if ($isPost) {
         'patients:save'        => Actions::savePatient(),
         'patients:delete'      => Actions::deletePatient(),
         'patients:move-status' => Actions::moveStatus(),
+        'history:restore'      => Actions::restoreVersion(),
+        'deleted:restore-patient'    => Actions::restorePatient(),
+        'deleted:restore-recurrence' => Actions::restoreRecurrence(),
         'detection:save'       => Actions::savePhase('detection'),
         'diagnosis:save'       => Actions::savePhase('diagnosis'),
         'staging:save'         => Actions::savePhase('staging'),
@@ -240,6 +244,35 @@ switch ($page) {
         View::render('admin/users', $shared + [
             'title' => 'User Accounts',
             'users' => Database::all('SELECT id, username, full_name, role, locked_until, created_at FROM users ORDER BY role, username'),
+        ]);
+        break;
+
+    case 'history':
+        $historyPatient = PatientRepository::find((int) ($_GET['patient_id'] ?? 0));
+        if ($historyPatient === null) {
+            Flash::error('Choose a patient to see their change history.');
+            header('Location: ' . Support::url('patients'));
+            exit;
+        }
+        $section = (string) ($_GET['section'] ?? '');
+        if (!isset(History::SECTIONS[$section])) {
+            $section = '';
+        }
+        View::render('history', $shared + [
+            'title'    => 'Change History',
+            'patient'  => $historyPatient,
+            'section'  => $section,
+            'versions' => History::versions((int) $historyPatient['id'], $section === '' ? null : $section),
+            'counts'   => History::counts((int) $historyPatient['id']),
+        ]);
+        break;
+
+    case 'deleted':
+        Auth::requireAdmin();
+        View::render('admin/deleted', $shared + [
+            'title'       => 'Deleted Records',
+            'patients'    => PatientRepository::deletedPatients(),
+            'recurrences' => PatientRepository::deletedRecurrences(),
         ]);
         break;
 

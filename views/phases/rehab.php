@@ -4,6 +4,7 @@
 
 use Registry\Auth;
 use Registry\Csrf;
+use Registry\Form;
 use Registry\Support;
 use Registry\View;
 use Registry\Vocabulary;
@@ -67,7 +68,7 @@ $complete = count(array_filter($existing, static fn (array $r): bool => !empty($
 
 <div style="height:16px"></div>
 
-<form method="post" action="<?= Support::e(Support::url('rehab', ['action' => 'save'])) ?>">
+<form method="post" action="<?= Support::e(Support::url('rehab', ['action' => 'save'])) ?>"<?= Form::lockable(!empty($patient['rehab'])) ?>>
   <?= Csrf::field() ?>
   <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
 
@@ -131,7 +132,7 @@ foreach (Vocabulary::ANTHRO_TIMEPOINTS as $tp) {
 }
 ?>
 
-<form method="post" action="<?= Support::e(Support::url('rehab', ['action' => 'save-anthro'])) ?>">
+<form method="post" action="<?= Support::e(Support::url('rehab', ['action' => 'save-anthro'])) ?>"<?= Form::lockable(!empty($patient['anthropometry'])) ?>>
   <?= Csrf::field() ?>
   <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
 

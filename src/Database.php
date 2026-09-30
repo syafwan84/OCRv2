@@ -171,9 +171,32 @@ final class Database
         }
     }
 
+    /** Column names of a table, in order. */
+    public static function columns(string $table): array
+    {
+        if (!preg_match('/^[a-z_]+$/', $table)) {
+            throw new \InvalidArgumentException("Invalid table name: {$table}");
+        }
+
+        if (self::$driver === 'mysql') {
+            return array_column(self::all("SHOW COLUMNS FROM {$table}"), 'Field');
+        }
+
+        return array_column(self::all("PRAGMA table_info({$table})"), 'name');
+    }
+
+    /**
+     * Run $work atomically. Nested calls join the outer transaction rather than
+     * starting a second one (PDO does not support nesting).
+     */
     public static function transaction(callable $work): mixed
     {
         $pdo = self::pdo();
+
+        if ($pdo->inTransaction()) {
+            return $work($pdo);
+        }
+
         $pdo->beginTransaction();
 
         try {

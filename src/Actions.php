@@ -54,12 +54,15 @@ final class Actions
         $previous = (string) $patient['care_status'];
 
         if ($previous !== $status) {
-            Database::update('patients', [
-                'care_status' => $status,
-                'updated_at'  => date('Y-m-d H:i:s'),
-            ], 'id', $id);
-
-            Audit::record('update', 'patients', $id, "care_status: {$previous} → {$status} (patient flow board)");
+            History::track('patient', $id, static function () use ($id, $status): void {
+                Database::update('patients', [
+                    'care_status' => $status,
+                    'updated_at'  => date('Y-m-d H:i:s'),
+                ], 'id', $id);
+            }, [
+                'note'    => 'Moved on the patient flow board',
+                'details' => "MRN {$patient['mrn']} · care status {$previous} → {$status} (patient flow board)",
+            ]);
         }
 
         exit(json_encode([
@@ -89,7 +92,9 @@ final class Actions
         // MRN must stay unique; the DB enforces it too, but a clean message is better.
         $clash = PatientRepository::findByMrn($mrn);
         if ($clash && (int) $clash['id'] !== $id) {
-            $errors[] = "MRN {$mrn} is already used by another patient.";
+            $errors[] = $clash['deleted_at'] !== null
+                ? "MRN {$mrn} belongs to a deleted patient record. An administrator can restore it from Deleted Records."
+                : "MRN {$mrn} is already used by another patient.";
         }
 
         $age = Support::intOrNull($_POST['age'] ?? null);
@@ -137,7 +142,7 @@ final class Actions
         $patient = PatientRepository::find($id);
 
         PatientRepository::delete($id);
-        Flash::success("Patient {$patient['mrn']} and all linked records were deleted.");
+        Flash::success("Patient {$patient['mrn']} was moved to Deleted Records. An administrator can restore it there.");
 
         self::back('patients');
     }
@@ -311,7 +316,7 @@ final class Actions
         $patientId = self::patientId();
         $rows      = (array) ($_POST['rehab'] ?? []);
 
-        Database::transaction(static function () use ($patientId, $rows): void {
+        History::track('rehab_assessments', $patientId, static function () use ($patientId, $rows): void {
             foreach ($rows as $parameter => $values) {
                 if (!in_array($parameter, Vocabulary::REHAB_PARAMETERS, true)) {
                     continue;
@@ -346,7 +351,6 @@ final class Actions
                 }
             }
 
-            Audit::record('update', 'rehab_assessments', $patientId);
         });
 
         Flash::success('Rehabilitation assessments saved.');
@@ -360,7 +364,7 @@ final class Actions
         $patientId = self::patientId();
         $rows      = (array) ($_POST['anthro'] ?? []);
 
-        Database::transaction(static function () use ($patientId, $rows): void {
+        History::track('anthropometry', $patientId, static function () use ($patientId, $rows): void {
             foreach ($rows as $timepoint => $values) {
                 if (!in_array($timepoint, Vocabulary::ANTHRO_TIMEPOINTS, true)) {
                     continue;
@@ -385,7 +389,6 @@ final class Actions
                 }
             }
 
-            Audit::record('update', 'anthropometry', $patientId);
         });
 
         Flash::success('Anthropometric measurements saved.');
@@ -404,7 +407,10 @@ final class Actions
             self::back('survivorship', ['patient_id' => $patientId]);
         }
 
-        $created = PatientRepository::generateFollowupSchedule($patientId, $anchor);
+        $created = History::track('followups', $patientId, static fn () => PatientRepository::generateFollowupSchedule($patientId, $anchor), [
+            'note'   => 'Follow-up schedule generated from ' . $anchor,
+            'action' => 'generate',
+        ]);
 
         if ($created === 0) {
             Flash::error('Every follow-up timepoint already exists for this patient.');
@@ -426,16 +432,14 @@ final class Actions
             self::back('survivorship', ['patient_id' => $patientId]);
         }
 
-        Database::update('followups', [
+        History::track('followups', $patientId, static fn () => Database::update('followups', [
             'due_date'           => Support::dateOrNull($_POST['due_date'] ?? null),
             'completed_date'     => Support::dateOrNull($_POST['completed_date'] ?? null),
             'clinical_exam'      => Support::nullIfBlank($_POST['clinical_exam'] ?? null),
             'imaging'            => Support::nullIfBlank($_POST['imaging'] ?? null),
             'recurrence_concern' => Support::nullIfBlank($_POST['recurrence_concern'] ?? null),
             'status'             => Support::nullIfBlank($_POST['status'] ?? null) ?? 'Scheduled',
-        ], 'id', $followupId);
-
-        Audit::record('update', 'followups', $followupId);
+        ], 'id', $followupId));
         Flash::success('Follow-up updated.');
 
         self::back('survivorship', ['patient_id' => $patientId]);
@@ -453,7 +457,7 @@ final class Actions
             self::back('recurrence', ['patient_id' => $patientId]);
         }
 
-        $id = Database::insert('recurrences', [
+        $values = [
             'patient_id'        => $patientId,
             'recurrence_type'   => $type,
             'date_diagnosed'    => Support::dateOrNull($_POST['date_diagnosed'] ?? null),
@@ -461,9 +465,10 @@ final class Actions
             'diagnostic_method' => Support::nullIfBlank($_POST['diagnostic_method'] ?? null),
             'treatment'         => Support::nullIfBlank($_POST['treatment'] ?? null),
             'status'            => Support::nullIfBlank($_POST['status'] ?? null),
-        ]);
+        ];
+        $id = Database::insert('recurrences', $values);
 
-        Audit::record('create', 'recurrences', $id, "patient {$patientId}");
+        Audit::record('create', 'recurrences', $id, "patient {$patientId}", History::diff(null, array_diff_key($values, ['patient_id' => true])));
         Flash::success('Recurrence recorded.');
 
         self::back('recurrence', ['patient_id' => $patientId]);
@@ -474,17 +479,81 @@ final class Actions
         $patientId = self::patientId();
         $id        = Support::intOrNull($_POST['recurrence_id'] ?? null);
 
-        $owner = Database::value('SELECT patient_id FROM recurrences WHERE id = ?', [$id]);
-        if ($owner === null || (int) $owner !== $patientId) {
+        $row = Database::one('SELECT * FROM recurrences WHERE id = ? AND deleted_at IS NULL', [$id]);
+        if ($row === null || (int) $row['patient_id'] !== $patientId) {
             Flash::error('That recurrence does not belong to this patient.');
             self::back('recurrence', ['patient_id' => $patientId]);
         }
 
-        Database::run('DELETE FROM recurrences WHERE id = ?', [$id]);
-        Audit::record('delete', 'recurrences', $id, "patient {$patientId}");
-        Flash::success('Recurrence removed.');
+        // Kept, not erased: an administrator can restore it from Deleted Records.
+        Database::update('recurrences', [
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'deleted_by' => Auth::user()['username'] ?? null,
+        ], 'id', $id);
+        Audit::record('delete', 'recurrences', $id, "patient {$patientId} · moved to Deleted records",
+            History::diff(array_diff_key($row, array_flip(['id', 'patient_id', 'deleted_at', 'deleted_by'])), null));
+        Flash::success('Recurrence removed. An administrator can restore it from Deleted Records.');
 
         self::back('recurrence', ['patient_id' => $patientId]);
+    }
+
+    // ------------------------------------------------------------ history
+
+    public static function restoreVersion(): never
+    {
+        $versionId = Support::intOrNull($_POST['version_id'] ?? null);
+        $version   = $versionId === null ? null : Database::one('SELECT * FROM record_versions WHERE id = ?', [$versionId]);
+
+        if ($version === null || PatientRepository::find((int) $version['patient_id']) === null) {
+            Flash::error('That version could not be found.');
+            self::back('patients');
+        }
+
+        $back = ['patient_id' => (int) $version['patient_id'], 'section' => $version['section']];
+
+        try {
+            History::restore($versionId);
+            Flash::success(History::label($version['section']) . " restored to version {$version['version']}. The previous state is kept as a new version.");
+        } catch (\PDOException $e) {
+            // e.g. restoring an MRN that another patient now uses.
+            Flash::error('That version could not be restored because it conflicts with another record (' . $e->getCode() . ').');
+        }
+
+        self::back('history', $back);
+    }
+
+    // ---------------------------------------------------- deleted records
+
+    public static function restorePatient(): never
+    {
+        Auth::requireAdmin();
+
+        $patient = PatientRepository::restore((int) ($_POST['patient_id'] ?? 0));
+        if ($patient === null) {
+            Flash::error('That deleted patient could not be found.');
+        } else {
+            Flash::success("Patient {$patient['mrn']} restored with all linked records.");
+        }
+
+        self::back('deleted');
+    }
+
+    public static function restoreRecurrence(): never
+    {
+        Auth::requireAdmin();
+
+        $id  = Support::intOrNull($_POST['recurrence_id'] ?? null);
+        $row = $id === null ? null : Database::one('SELECT * FROM recurrences WHERE id = ? AND deleted_at IS NOT NULL', [$id]);
+
+        if ($row === null) {
+            Flash::error('That deleted recurrence could not be found.');
+        } else {
+            Database::update('recurrences', ['deleted_at' => null, 'deleted_by' => null], 'id', $id);
+            Audit::record('restore', 'recurrences', $id, "patient {$row['patient_id']} · restored from Deleted records");
+            Flash::success('Recurrence restored.');
+        }
+
+        self::back('deleted');
     }
 
     // -------------------------------------------------------------- users

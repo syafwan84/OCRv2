@@ -12,7 +12,7 @@ use Registry\Support;
 // the id through every Patient Care link.
 $activeId = $_SESSION['active_patient_id'] ?? null;
 $active   = $activeId !== null
-    ? Database::one('SELECT id, mrn, name FROM patients WHERE id = ?', [$activeId])
+    ? Database::one('SELECT id, mrn, name FROM patients WHERE id = ? AND deleted_at IS NULL', [$activeId])
     : null;
 
 // Care-page links carry the active patient id; other links never do.
@@ -48,6 +48,7 @@ if (Auth::isAdmin()) {
     $groups['Administration'] = [
         'users' => ['', 'User Accounts'],
         'audit' => ['', 'Audit Trail'],
+        'deleted' => ['', 'Deleted Records'],
     ];
 }
 

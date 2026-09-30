@@ -22,7 +22,7 @@ $isEdit = $patient !== null;
   <a class="button ghost" href="<?= Support::e(Support::url('patients')) ?>">Back to registry</a>
 </div>
 
-<form method="post" action="<?= Support::e(Support::url('patients', ['action' => 'save'])) ?>">
+<form method="post" action="<?= Support::e(Support::url('patients', ['action' => 'save'])) ?>"<?= Form::lockable($isEdit) ?>>
   <?= Csrf::field() ?>
   <?php if ($isEdit): ?>
     <input type="hidden" name="id" value="<?= (int) $patient['id'] ?>">
@@ -73,12 +73,12 @@ $isEdit = $patient !== null;
   <div style="height:16px"></div>
   <div class="card pad">
     <h3>Danger zone</h3>
-    <p>Deleting a patient permanently removes every linked clinical record: detection, diagnosis, staging, treatment, surgery, adjuvant therapy, rehabilitation, follow-ups, recurrences and outcomes.</p>
+    <p>Deleting moves this patient and every linked clinical record to Deleted Records. Nothing is erased, and an administrator can restore the patient at any time.</p>
     <form method="post" action="<?= Support::e(Support::url('patients', ['action' => 'delete'])) ?>" class="form-actions">
       <?= Csrf::field() ?>
       <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
       <button type="submit" class="button danger"
-              data-confirm="Permanently delete <?= Support::e($patient['mrn']) ?> and all linked clinical records? This cannot be undone.">
+              data-confirm="Move <?= Support::e($patient['mrn']) ?> to Deleted Records? It will be hidden from the registry and dashboards until an administrator restores it.">
         Delete patient
       </button>
     </form>

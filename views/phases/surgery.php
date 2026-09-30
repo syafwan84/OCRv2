@@ -26,7 +26,7 @@ $ro       = $readonly ? ['disabled' => true] : [];
 
 <?php View::partial('partials/patient_picker', compact('patients', 'patient', 'page')); ?>
 
-<form method="post" action="<?= Support::e(Support::url('surgery', ['action' => 'save'])) ?>">
+<form method="post" action="<?= Support::e(Support::url('surgery', ['action' => 'save'])) ?>"<?= Form::lockable(!empty($patient['surgery'])) ?>>
   <?= Csrf::field() ?>
   <input type="hidden" name="patient_id" value="<?= (int) $patient['id'] ?>">
 

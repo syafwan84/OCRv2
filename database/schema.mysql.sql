@@ -27,7 +27,9 @@ CREATE TABLE IF NOT EXISTS patients (
   care_status  VARCHAR(40)  NOT NULL DEFAULT 'Registered',
   vital_status VARCHAR(20)  NOT NULL DEFAULT 'Alive',
   created_at   DATETIME     NOT NULL,
-  updated_at   DATETIME     NOT NULL
+  updated_at   DATETIME     NOT NULL,
+  deleted_at   DATETIME     NULL,
+  deleted_by   VARCHAR(64)  NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS patient_risk_factors (
@@ -184,6 +186,8 @@ CREATE TABLE IF NOT EXISTS recurrences (
   diagnostic_method VARCHAR(80) NULL,
   treatment         VARCHAR(160) NULL,
   status            VARCHAR(40) NULL,
+  deleted_at        DATETIME NULL,
+  deleted_by        VARCHAR(64) NULL,
   FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -212,7 +216,22 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entity     VARCHAR(40) NOT NULL,
   entity_id  INT NULL,
   details    TEXT NULL,
+  changes    MEDIUMTEXT NULL,
   ip_address VARCHAR(45) NULL,
+  created_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Every saved state of a patient's record, one section at a time, so earlier
+-- values can be viewed and restored. data is a JSON snapshot (NULL = no record).
+CREATE TABLE IF NOT EXISTS record_versions (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  patient_id INT NOT NULL,
+  section    VARCHAR(40) NOT NULL,
+  version    INT NOT NULL,
+  data       MEDIUMTEXT NULL,
+  note       VARCHAR(255) NULL,
+  user_id    INT NULL,
+  username   VARCHAR(64) NULL,
   created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -220,3 +239,4 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX idx_diagnosis_date ON diagnosis (diagnosis_date);
 CREATE INDEX idx_followups_due ON followups (due_date);
 CREATE INDEX idx_audit_created ON audit_log (created_at);
+CREATE INDEX idx_versions_record ON record_versions (patient_id, section, version);

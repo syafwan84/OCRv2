@@ -8,7 +8,11 @@ namespace Registry;
  */
 final class Audit
 {
-    public static function record(string $action, string $entity, ?int $entityId = null, ?string $details = null): void
+    /**
+     * @param array<int, array{field: string, from: mixed, to: mixed}>|null $changes
+     *        Field-level before/after values for the change being recorded.
+     */
+    public static function record(string $action, string $entity, ?int $entityId = null, ?string $details = null, ?array $changes = null): void
     {
         $user = Auth::user();
 
@@ -19,6 +23,7 @@ final class Audit
             'entity'     => $entity,
             'entity_id'  => $entityId,
             'details'    => $details,
+            'changes'    => $changes ? json_encode($changes, JSON_UNESCAPED_UNICODE) : null,
             'ip_address' => $_SERVER['REMOTE_ADDR'] ?? null,
             'created_at' => date('Y-m-d H:i:s'),
         ]);

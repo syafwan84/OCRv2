@@ -760,6 +760,163 @@
     });
   });
 
+  // ---- Saved forms: view first, pen to edit one card -------------------------
+
+  var CONTROLS = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea';
+  var PEN_ICON = '<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M13.6 3.6a2 2 0 0 1 2.8 2.8l-8.9 8.9-3.6.8.8-3.6 8.9-8.9z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12.2 5l2.8 2.8" stroke="currentColor" stroke-width="1.6"/></svg>';
+
+  function formatDate(value) {
+    var parts = value.split('-');
+    if (parts.length !== 3) return value;
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return parseInt(parts[2], 10) + ' ' + months[parseInt(parts[1], 10) - 1] + ' ' + parts[0];
+  }
+
+  function describe(control) {
+    if (control.tagName === 'SELECT') {
+      var option = control.options[control.selectedIndex];
+      return option && control.value !== '' ? option.text.trim() : '';
+    }
+    if (control.type === 'checkbox' || control.type === 'radio') return control.checked ? 'Yes' : 'No';
+    if (control.type === 'date' && control.value) return formatDate(control.value);
+    return control.value.trim();
+  }
+
+  function resetControl(control) {
+    if (control.tagName === 'SELECT') {
+      Array.prototype.forEach.call(control.options, function (o) { o.selected = o.defaultSelected; });
+    } else if (control.type === 'checkbox' || control.type === 'radio') {
+      control.checked = control.defaultChecked;
+      var chip = control.closest('.chip');
+      if (chip) chip.classList.toggle('selected', control.checked);
+    } else {
+      control.value = control.defaultValue;
+    }
+  }
+
+  function isDirty(control) {
+    if (control.tagName === 'SELECT') {
+      return Array.prototype.some.call(control.options, function (o) { return o.selected !== o.defaultSelected; });
+    }
+    if (control.type === 'checkbox' || control.type === 'radio') return control.checked !== control.defaultChecked;
+    return control.value !== control.defaultValue;
+  }
+
+  var anyDirty = function () { return false; };
+
+  document.querySelectorAll('form[data-lockable]').forEach(function (form) {
+    var canEdit = form.hasAttribute('data-can-edit');
+    var units = form.matches('.card') ? [form] : Array.prototype.filter.call(
+      form.querySelectorAll('.card'),
+      function (card) { return card.querySelector(CONTROLS); }
+    );
+    if (!units.length) return;
+
+    form.classList.add('is-lockable');
+    var submitting = false;
+
+    units.forEach(function (unit) {
+      var displays = [];
+      unit.classList.add('lock-unit', 'is-locked');
+
+      // One text rendering per control (or per chip group).
+      unit.querySelectorAll('.chips').forEach(function (chips) {
+        var view = document.createElement('div');
+        view.className = 'lock-value lock-chips';
+        chips.parentNode.insertBefore(view, chips.nextSibling);
+        displays.push(function () {
+          var picked = Array.prototype.filter.call(chips.querySelectorAll('input'), function (i) { return i.checked; })
+            .map(function (i) { return i.closest('.chip').textContent.trim(); });
+          view.innerHTML = picked.length
+            ? picked.map(function (t) { return '<span>' + t.replace(/</g, '&lt;') + '</span>'; }).join('')
+            : '—';
+          view.classList.toggle('is-empty', !picked.length);
+        });
+      });
+
+      unit.querySelectorAll(CONTROLS).forEach(function (control) {
+        if (control.closest('.chips')) return;
+        var view = document.createElement('div');
+        view.className = 'lock-value' + (control.tagName === 'TEXTAREA' ? ' is-long' : '');
+        control.parentNode.insertBefore(view, control.nextSibling);
+        displays.push(function () {
+          var text = describe(control);
+          view.textContent = text || '—';
+          view.classList.toggle('is-empty', !text);
+        });
+      });
+
+      function refresh() { displays.forEach(function (fn) { fn(); }); }
+      refresh();
+
+      if (!canEdit) return;
+
+      var heading = unit.querySelector('h3');
+      var name = heading ? heading.textContent.trim() : 'this section';
+
+      var pen = document.createElement('button');
+      pen.type = 'button';
+      pen.className = 'lock-pen';
+      pen.innerHTML = PEN_ICON;
+      pen.setAttribute('aria-label', 'Edit ' + name);
+      pen.title = 'Edit ' + name;
+      unit.classList.add('has-pen');
+      unit.appendChild(pen);
+
+      var bar = document.createElement('div');
+      bar.className = 'lock-actions';
+      bar.innerHTML = '<button type="submit" class="button primary">Save changes</button>' +
+                      '<button type="button" class="button ghost" data-lock-cancel>Cancel</button>';
+      unit.appendChild(bar);
+
+      function lock() {
+        unit.classList.remove('is-editing');
+        unit.classList.add('is-locked');
+        form.classList.toggle('has-editing', !!form.querySelector('.lock-unit.is-editing'));
+        refresh();
+      }
+
+      pen.addEventListener('click', function () {
+        unit.classList.remove('is-locked');
+        unit.classList.add('is-editing');
+        form.classList.add('has-editing');
+        var first = unit.querySelector(CONTROLS + ':not([disabled])');
+        if (first) first.focus({ preventScroll: true });
+      });
+
+      bar.querySelector('[data-lock-cancel]').addEventListener('click', function () {
+        unit.querySelectorAll(CONTROLS).forEach(resetControl);
+        lock();
+        pen.focus({ preventScroll: true });
+      });
+
+      unit.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && unit.classList.contains('is-editing')) {
+          event.preventDefault();
+          bar.querySelector('[data-lock-cancel]').click();
+        }
+      });
+    });
+
+    form.addEventListener('submit', function () { submitting = true; });
+
+    var previous = anyDirty;
+    anyDirty = function () {
+      if (previous()) return true;
+      if (submitting) return false;
+      return Array.prototype.some.call(form.querySelectorAll('.lock-unit.is-editing'), function (unit) {
+        return Array.prototype.some.call(unit.querySelectorAll(CONTROLS), isDirty);
+      });
+    };
+  });
+
+  window.addEventListener('beforeunload', function (event) {
+    if (anyDirty()) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
   // ---- Quick jump palette (⌘K / Ctrl+K / "/") -------------------------------
 
   var searchForm = document.querySelector('.searchbox');
