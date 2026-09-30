@@ -96,8 +96,14 @@ final class PatientRepository
         }
 
         if (!empty($filters['stage'])) {
-            $where[] = 's.clinical_stage = :stage';
-            $params['stage'] = $filters['stage'];
+            if ($filters['stage'] === 'IV') {
+                // The dashboards roll IVA–IVC up into "IV"; let that filter match them all.
+                $where[] = 's.clinical_stage LIKE :stage';
+                $params['stage'] = 'IV%';
+            } else {
+                $where[] = 's.clinical_stage = :stage';
+                $params['stage'] = $filters['stage'];
+            }
         }
 
         if (!empty($filters['status'])) {

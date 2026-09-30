@@ -17,15 +17,19 @@ $title = $title ?? 'Dashboard';
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f7fb">
+  <meta name="theme-color" content="#221b45">
   <meta name="color-scheme" content="light">
   <title><?= Support::e($title) ?> — SASMEC @ IIUM Oral Cancer Registry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300..800;1,6..72,300..800&display=swap">
   <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="app">
     <?php View::partial('partials/sidebar', ['page' => $page]); ?>
+    <div class="nav-scrim" data-nav-close aria-hidden="true"></div>
 
     <main class="main" id="main">
       <?php View::partial('partials/topbar', ['page' => $page, 'filters' => $filters ?? []]); ?>

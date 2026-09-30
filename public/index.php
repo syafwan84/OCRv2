@@ -98,6 +98,7 @@ if ($isPost) {
     match ("{$page}:{$action}") {
         'patients:save'        => Actions::savePatient(),
         'patients:delete'      => Actions::deletePatient(),
+        'patients:move-status' => Actions::moveStatus(),
         'detection:save'       => Actions::savePhase('detection'),
         'diagnosis:save'       => Actions::savePhase('diagnosis'),
         'staging:save'         => Actions::savePhase('staging'),

@@ -13,7 +13,7 @@ $byStageOut = Metrics::outcomeByStage($f);
 $riskDist  = Metrics::riskDistribution($f);
 $riskTotal = array_sum($riskDist);
 
-$stageColours = ['I' => '#16a34a', 'II' => '#2563eb', 'III' => '#f97316', 'IV' => '#dc2626'];
+$stageColours = ['I' => '#2d8a66', 'II' => '#3a66c9', 'III' => '#d57a2c', 'IV' => '#c23d4d'];
 
 /**
  * Render a Kaplan–Meier step chart as inline SVG.
@@ -29,7 +29,12 @@ $kmChart = static function (array $series, float $maxMonth): string {
     $x = static fn (float $m): float => $ml + ($m / $maxMonth) * $pw;
     $y = static fn (float $s): float => $mt + (1 - $s) * $ph;
 
-    $svg = '<svg viewBox="0 0 ' . $w . ' ' . $h . '" class="km-chart" role="img" aria-label="Kaplan-Meier survival curve">';
+    $data = [
+        'w' => $w, 'h' => $h, 'ml' => $ml, 'mr' => $mr, 'mt' => $mt, 'mb' => $mb, 'max' => $maxMonth,
+        'series' => array_map(static fn ($s) => ['label' => $s['label'], 'color' => $s['color'], 'points' => $s['points']], $series),
+    ];
+    $svg = '<svg viewBox="0 0 ' . $w . ' ' . $h . '" class="km-chart" role="img" aria-label="Kaplan-Meier survival curve"'
+         . ' data-km="' . htmlspecialchars(json_encode($data), ENT_QUOTES) . '">';
 
     // Y gridlines at 0,25,50,75,100%.
     foreach ([0, 25, 50, 75, 100] as $pct) {
@@ -44,7 +49,7 @@ $kmChart = static function (array $series, float $maxMonth): string {
         $svg .= '<text x="' . round($xx, 1) . '" y="' . ($h - 12) . '" class="km-axis" text-anchor="middle">' . $m . 'm</text>';
     }
 
-    foreach ($series as $s) {
+    foreach ($series as $index => $s) {
         if ($s['points'] === []) {
             continue;
         }
@@ -63,7 +68,7 @@ $kmChart = static function (array $series, float $maxMonth): string {
         }
         // Extend the last step flat to the right edge.
         $d .= ' L ' . round($x($maxMonth), 1) . " {$prevY}";
-        $svg .= '<path d="' . $d . '" fill="none" stroke="' . $s['color'] . '" stroke-width="2.5" stroke-linejoin="round"/>';
+        $svg .= '<path d="' . $d . '" fill="none" stroke="' . $s['color'] . '" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round" pathLength="1" class="km-line" data-series="' . $index . '"/>';
     }
 
     return $svg . '</svg>';
@@ -96,7 +101,7 @@ $kmChart = static function (array $series, float $maxMonth): string {
       <?php if ($overall['n'] === 0): ?>
         <div class="empty-state" style="padding-top:0"><strong>No survival data</strong>Diagnosis and follow-up dates are needed.</div>
       <?php else: ?>
-        <?= $kmChart([['label' => 'Overall', 'color' => '#0f766e', 'points' => $overall['points']]], $overall['maxMonth']) ?>
+        <?= $kmChart([['label' => 'Overall', 'color' => '#4b3f9e', 'points' => $overall['points']]], $overall['maxMonth']) ?>
       <?php endif; ?>
     </div>
   </div>
@@ -114,16 +119,16 @@ $kmChart = static function (array $series, float $maxMonth): string {
         $series = [];
         foreach ($byStage as $group => $curve) {
             $maxM = max($maxM, $curve['maxMonth']);
-            $series[] = ['label' => 'Stage ' . $group, 'color' => $stageColours[$group] ?? '#64748b', 'points' => $curve['points']];
+            $series[] = ['label' => 'Stage ' . $group, 'color' => $stageColours[$group] ?? '#6a6580', 'points' => $curve['points']];
         }
         echo $kmChart($series, $maxM);
         ?>
-        <div class="tl-legend" style="border:0; margin-top:8px; padding:0">
-          <?php foreach ($byStage as $group => $curve): ?>
-            <span class="tl-legend-item">
-              <span class="tl-swatch" style="background: <?= Support::e($stageColours[$group] ?? '#64748b') ?>"></span>
+        <div class="tl-legend km-legend" style="border:0; margin-top:8px; padding:0">
+          <?php $seriesIndex = 0; foreach ($byStage as $group => $curve): ?>
+            <button type="button" class="tl-legend-item" data-km-toggle="<?= $seriesIndex++ ?>" aria-pressed="true">
+              <span class="tl-swatch" style="background: <?= Support::e($stageColours[$group] ?? '#6a6580') ?>"></span>
               Stage <?= Support::e($group) ?> (n=<?= (int) $curve['n'] ?>)
-            </span>
+            </button>
           <?php endforeach; ?>
         </div>
       <?php endif; ?>

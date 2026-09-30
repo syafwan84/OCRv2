@@ -53,7 +53,9 @@ if (Auth::isAdmin()) {
 
 $user = Auth::user();
 ?>
-<aside class="sidebar" aria-label="Registry navigation">
+<aside class="sidebar" id="sidebar" aria-label="Registry navigation">
+  <div class="sidebar-stain" aria-hidden="true"><span></span><span></span></div>
+
   <div class="brand-block">
     <div class="logo">OC</div>
     <div>
@@ -64,6 +66,7 @@ $user = Auth::user();
 
   <nav class="nav-area">
     <?php foreach ($groups as $groupTitle => $items): ?>
+      <div class="nav-group">
       <div class="nav-title"><?= Support::e($groupTitle) ?></div>
 
       <?php if ($groupTitle === 'Patient Care'): ?>
@@ -83,8 +86,13 @@ $user = Auth::user();
       // Patient Care links carry the selected patient; all other links do not.
       $params = $groupTitle === 'Patient Care' ? $careParams : [];
       foreach ($items as $key => [$number, $label]):
+          // Numbered care phases are joined by a rail; mark its two ends.
+          $phaseClass = '';
+          if ($number !== '') {
+              $phaseClass = ' phase' . ($number === '01' ? ' first' : '') . ($number === '10' ? ' last' : '');
+          }
       ?>
-        <a class="nav-button <?= $page === $key ? 'active' : '' ?>"
+        <a class="nav-button<?= $phaseClass ?> <?= $page === $key ? 'active' : '' ?>"
            href="<?= Support::e(Support::url($key, $params)) ?>"
            <?= $page === $key ? 'aria-current="page"' : '' ?>>
           <?php if ($number !== ''): ?>
@@ -95,12 +103,18 @@ $user = Auth::user();
           <?= Support::e($label) ?>
         </a>
       <?php endforeach; ?>
+      </div>
     <?php endforeach; ?>
   </nav>
 
   <div class="sidebar-user">
+    <?php $displayName = $user['full_name'] ?? 'Guest'; ?>
     <span class="user-chip">
-      <?= Support::e($user['full_name'] ?? 'Guest') ?> · <?= Support::e(Auth::role()) ?>
+      <span class="user-avatar" aria-hidden="true"><?= Support::e(mb_strtoupper(mb_substr($displayName, 0, 1))) ?></span>
+      <span>
+        <?= Support::e($displayName) ?>
+        <small><?= Support::e(Auth::role()) ?></small>
+      </span>
     </span>
     <form method="post" action="<?= Support::e(Support::url('logout')) ?>">
       <?= Csrf::field() ?>

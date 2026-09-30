@@ -41,7 +41,7 @@ $stageColours = [
     'II'      => 'var(--blue)',
     'III'     => 'var(--accent)',
     'IV'      => 'var(--purple)',
-    'Pending' => '#94a3b8',
+    'Pending' => '#b3aec4',
 ];
 $stageTotal = array_sum($stages);
 $segments   = [];
@@ -56,7 +56,7 @@ foreach ($stages as $stage => $count) {
     $cursor += $slice;
 }
 $donut = $segments === []
-    ? '#e2e8f0 0 100%'
+    ? '#e6e3ef 0 100%'
     : implode(', ', $segments);
 
 $siteMax = $sites === [] ? 1 : max($sites);
@@ -172,21 +172,36 @@ $intervalCard = static function (array $interval, string $note) {
       <?php if ($stageTotal === 0): ?>
         <div class="empty-state"><strong>No staged patients</strong>Stage data will appear once staging records exist.</div>
       <?php else: ?>
-        <div class="donut" style="background: conic-gradient(<?= $donut ?>)" role="img"
-             aria-label="Stage distribution: <?= Support::e(implode(', ', array_map(fn($k, $v) => "$k: $v", array_keys($stages), $stages))) ?>"></div>
+        <div class="donut-stage" data-donut>
+          <div class="donut" style="background: conic-gradient(<?= $donut ?>)" role="img"
+               aria-label="Stage distribution: <?= Support::e(implode(', ', array_map(fn($k, $v) => "$k: $v", array_keys($stages), $stages))) ?>"></div>
+          <div class="donut-hl" aria-hidden="true"></div>
+          <div class="donut-center" aria-hidden="true">
+            <strong data-donut-value><?= (int) $stageTotal ?></strong>
+            <span data-donut-label>staged</span>
+          </div>
+        </div>
         <div class="legend">
           <?php
           $swatchClass = ['I' => '', 'II' => 'blue', 'III' => 'orange', 'IV' => 'purple', 'Pending' => 'gray'];
+          $legendCursor = 0.0;
           foreach ($stages as $stage => $count):
-              $pct = Support::percent($count, max(1, $stageTotal));
+              $pct   = Support::percent($count, max(1, $stageTotal));
+              $slice = ($count / max(1, $stageTotal)) * 100;
+              $from  = $legendCursor;
+              $legendCursor += $slice;
+              $href  = $stage === 'Pending' ? '' : Support::url('patients', array_filter(['stage' => $stage, 'year' => $f['year'] ?? '', 'site' => $f['site'] ?? '']));
           ?>
-            <div class="legend-row">
+            <<?= $href !== '' && $count > 0 ? 'a href="' . Support::e($href) . '"' : 'div' ?> class="legend-row"
+                 data-segment data-from="<?= round($from, 3) ?>" data-to="<?= round($legendCursor, 3) ?>"
+                 data-count="<?= (int) $count ?>" data-pct="<?= (int) $pct ?>"
+                 data-label="<?= $stage === 'Pending' ? 'Pending' : 'Stage ' . Support::e($stage) ?>">
               <span class="legend-key">
                 <span class="swatch <?= Support::e($swatchClass[$stage]) ?>"></span>
                 <?= $stage === 'Pending' ? 'Pending' : 'Stage ' . Support::e($stage) ?>
               </span>
               <strong><?= (int) $pct ?>% <span style="color:var(--muted); font-weight:600">(<?= (int) $count ?>)</span></strong>
-            </div>
+            </<?= $href !== '' && $count > 0 ? 'a' : 'div' ?>>
           <?php endforeach; ?>
         </div>
       <?php endif; ?>
@@ -203,13 +218,14 @@ $intervalCard = static function (array $interval, string $note) {
         <div class="empty-state"><strong>No lesion sites recorded</strong>Add a diagnostic record to populate this chart.</div>
       <?php else: ?>
         <?php foreach (array_slice($sites, 0, 7, true) as $site => $count): ?>
-          <div class="bar-row">
+          <a class="bar-row" href="<?= Support::e(Support::url('patients', array_filter(['site' => $site, 'year' => $f['year'] ?? '', 'stage' => $f['stage'] ?? '']))) ?>"
+             title="Show <?= (int) $count ?> patient<?= $count === 1 ? '' : 's' ?> with <?= Support::e($site) ?>">
             <span><?= Support::e($site) ?></span>
             <div class="bar-track">
               <div class="bar-fill" style="width: <?= Support::barWidth(($count / $siteMax) * 100) ?>%"></div>
             </div>
             <strong><?= (int) $count ?></strong>
-          </div>
+          </a>
         <?php endforeach; ?>
       <?php endif; ?>
     </div>
@@ -224,16 +240,34 @@ $intervalCard = static function (array $interval, string $note) {
       <div><h3>Active Patient Flow</h3><p>Worklist grouped by the patient's current care status.</p></div>
       <span class="badge purple">Live worklist</span>
     </div>
-    <div class="card-body kanban">
+    <?php
+    // Each lane drops patients into one care status. "Treatment due" also
+    // holds "Surgery planned"; moving a card within its own lane changes nothing.
+    $laneStatus = [
+        'Awaiting biopsy' => 'Awaiting biopsy',
+        'MDT pending'     => 'MDT pending',
+        'Treatment due'   => 'Treatment due',
+        'Follow-up due'   => 'Surveillance',
+    ];
+    $canMove = Auth::canEdit();
+    ?>
+    <div class="card-body kanban"
+         <?php if ($canMove): ?>
+           data-flow-board
+           data-endpoint="<?= Support::e(Support::url('patients', ['action' => 'move-status'])) ?>"
+           data-csrf="<?= Support::e(\Registry\Csrf::token()) ?>"
+         <?php endif; ?>>
       <?php foreach ($lanes as $laneName => $laneRows): ?>
-        <div class="lane">
-          <h4><?= Support::e($laneName) ?> (<?= count($laneRows) ?>)</h4>
-          <?php if ($laneRows === []): ?>
-            <p style="color:var(--muted); font-size:12px; margin:0">No patients.</p>
-          <?php endif; ?>
+        <div class="lane" data-lane-status="<?= Support::e($laneStatus[$laneName] ?? '') ?>" data-lane-name="<?= Support::e($laneName) ?>">
+          <h4><?= Support::e($laneName) ?> (<span class="lane-count"><?= count($laneRows) ?></span>)</h4>
+          <p class="lane-empty" <?= $laneRows === [] ? '' : 'hidden' ?>>No patients.</p>
           <?php foreach (array_slice($laneRows, 0, 5) as $row): ?>
-            <a class="patient-mini" style="display:block; text-decoration:none; color:inherit"
-               href="<?= Support::e(Support::url('summary', ['patient_id' => $row['id']])) ?>">
+            <a class="patient-mini"
+               href="<?= Support::e(Support::url('summary', ['patient_id' => $row['id']])) ?>"
+               data-patient-id="<?= (int) $row['id'] ?>"
+               data-status="<?= Support::e($row['care_status']) ?>"
+               data-mrn="<?= Support::e($row['mrn']) ?>"
+               <?= $canMove ? 'aria-roledescription="draggable patient card" aria-describedby="flow-help"' : '' ?>>
               <strong><?= Support::e($row['mrn']) ?></strong>
               <span>
                 <?= Support::show($row['lesion_site'], 'Site not recorded') ?><?php
@@ -245,11 +279,17 @@ $intervalCard = static function (array $interval, string $note) {
             </a>
           <?php endforeach; ?>
           <?php if (count($laneRows) > 5): ?>
-            <p style="color:var(--muted); font-size:12px; margin:0">+<?= count($laneRows) - 5 ?> more</p>
+            <p class="lane-more">+<?= count($laneRows) - 5 ?> more</p>
           <?php endif; ?>
         </div>
       <?php endforeach; ?>
     </div>
+    <?php if ($canMove): ?>
+      <p class="flow-help" id="flow-help">
+        Drag a patient to another column to change their care status. With a keyboard,
+        focus a card, press Space to pick it up, use ← → to choose a column, then Space to drop.
+      </p>
+    <?php endif; ?>
   </div>
 
   <div class="card">

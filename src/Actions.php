@@ -29,6 +29,48 @@ final class Actions
 
     // ---------------------------------------------------------------- patients
 
+    /**
+     * Change one patient's care status from the Patient Flow board (drag and
+     * drop). Answers in JSON so the board can update in place.
+     */
+    public static function moveStatus(): never
+    {
+        header('Content-Type: application/json');
+
+        $id     = Support::intOrNull($_POST['patient_id'] ?? null);
+        $status = (string) ($_POST['care_status'] ?? '');
+        $patient = $id === null ? null : PatientRepository::find($id);
+
+        if ($patient === null) {
+            http_response_code(404);
+            exit(json_encode(['ok' => false, 'error' => 'That patient record could not be found.']));
+        }
+
+        if (!in_array($status, Vocabulary::CARE_STATUS, true)) {
+            http_response_code(422);
+            exit(json_encode(['ok' => false, 'error' => 'That care status is not recognised.']));
+        }
+
+        $previous = (string) $patient['care_status'];
+
+        if ($previous !== $status) {
+            Database::update('patients', [
+                'care_status' => $status,
+                'updated_at'  => date('Y-m-d H:i:s'),
+            ], 'id', $id);
+
+            Audit::record('update', 'patients', $id, "care_status: {$previous} → {$status} (patient flow board)");
+        }
+
+        exit(json_encode([
+            'ok'       => true,
+            'id'       => $id,
+            'mrn'      => $patient['mrn'],
+            'status'   => $status,
+            'previous' => $previous,
+        ]));
+    }
+
     public static function savePatient(): never
     {
         $id = Support::intOrNull($_POST['id'] ?? null);
