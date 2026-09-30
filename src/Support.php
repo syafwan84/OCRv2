@@ -13,6 +13,18 @@ final class Support
         return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+    /**
+     * URL for a file in public/assets, versioned by its modification time so
+     * browsers and the Cloudflare edge fetch it fresh whenever it changes.
+     */
+    public static function asset(string $file): string
+    {
+        $path = __DIR__ . '/../public/assets/' . $file;
+        $version = is_file($path) ? filemtime($path) : 0;
+
+        return 'assets/' . $file . '?v=' . $version;
+    }
+
     /** Build an internal URL: url('patients', ['action' => 'edit', 'id' => 3]). */
     public static function url(string $page, array $params = []): string
     {

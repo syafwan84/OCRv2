@@ -23,7 +23,7 @@ $title = $title ?? 'Dashboard';
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300..800;1,6..72,300..800&display=swap">
-  <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="<?= Support::e(Support::asset('app.css')) ?>">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -58,6 +58,6 @@ $title = $title ?? 'Dashboard';
     </main>
   </div>
 
-  <script src="assets/app.js"></script>
+  <script src="<?= Support::e(Support::asset('app.js')) ?>"></script>
 </body>
 </html>
