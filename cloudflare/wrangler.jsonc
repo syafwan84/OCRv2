@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "octracker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // AsyncLocalStorage gives each request its own "PHP superglobals" (see src/context.ts).
+  "compatibility_flags": ["nodejs_compat"],
+
+  // public/assets is copied from the PHP app's public/assets by `npm run assets`,
+  // so the stylesheet and script stay single-sourced in the trunk.
+  "assets": {
+    "directory": "./public"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "octracker",
+      "database_id": "e5246f23-d169-4c83-8b6c-f845dcaacf85",
+      "migrations_dir": "./migrations"
+    }
+  ],
+
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "octracker.tokwanz.com", "custom_domain": true }
+  ],
+
+  "observability": { "enabled": true }
+}

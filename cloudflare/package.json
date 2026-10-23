@@ -1,0 +1,23 @@
+{
+  "name": "ocr-registry-cloudflare",
+  "private": true,
+  "description": "Cloudflare Workers + D1 preview of the SASMEC @ IIUM Oral Cancer Registry, ported from the PHP app in this repo.",
+  "type": "module",
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "dev": "npm run assets && wrangler dev",
+    "deploy": "npm run assets && wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "db:seed-sql": "node scripts/build-seed.mjs",
+    "types": "wrangler types"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.152.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261019.1": true
+  }
+}
